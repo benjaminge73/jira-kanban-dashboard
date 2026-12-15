@@ -16,6 +16,7 @@ import type { KanbanTicket, StatusTransition } from "@/types/kanban"
 import { statusCategory } from "../status-map"
 import { buildSprintRegistry, type RawSprint, type SprintInfo } from "../sprints"
 import { TEAM_ORDER, teamCode } from "../teams"
+import { rollingDataSince } from "../data-since"
 
 export interface DemoSnapshot {
   tickets: KanbanTicket[]
@@ -60,11 +61,8 @@ function addWorkingDays(ms: number, days: number, r: Rand): number {
   return d.getTime()
 }
 
-export function demoDataSince(now: Date): string {
-  const q = Math.floor(now.getUTCMonth() / 3)
-  const start = new Date(Date.UTC(now.getUTCFullYear(), q * 3 - 12, 1))
-  return start.toISOString().slice(0, 10)
-}
+/** Start of the demo window — see rollingDataSince. */
+export const demoDataSince = (now: Date): string => rollingDataSince(now)
 
 /** First Monday on or after `ms`. */
 function mondayOnOrAfter(ms: number): number {

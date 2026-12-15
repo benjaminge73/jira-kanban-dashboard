@@ -34,7 +34,7 @@ L'authentification est du **Basic auth** : `email:jeton` encodé en base64 dans 
 | `JIRA_PROJECT_KEY` | oui | La clé du projet |
 | `JIRA_SITE_URL` | non | URL navigable du site, pour les liens « Jira » dans l'UI. Absente → pas de lien |
 | `JIRA_TEAMS` | non | Liste des squads à garder, dans l'ordre d'affichage (`Squad A,Squad B`). Absente → toutes |
-| `JIRA_DATA_SINCE` | non | Date à partir de laquelle les données sont complètes (défaut `2026-01-01`) |
+| `JIRA_DATA_SINCE` | non | Date à partir de laquelle les données sont complètes (défaut : glissant, premier jour du trimestre situé 4 trimestres en arrière) |
 | `CRON_SECRET` | non | Protège la route du cron quotidien |
 
 Si tu viens d'une configuration plus ancienne : `JIRA_USER` → **`JIRA_EMAIL`**, `JIRA_URL` →

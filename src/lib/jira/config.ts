@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod"
+import { rollingDataSince } from "../data-since"
 
 const requiredVars = [
   "JIRA_BASE_URL",
@@ -42,9 +43,10 @@ const configSchema = z.object({
    * KPI cards: a window starting before it is only *partially* loaded, because
    * tickets created earlier still come in when they were resolved after it — a
    * thousand completed tickets compared against a handful of stragglers would
-   * read as a trend. Override it together with JIRA_JQL.
+   * read as a trend. Override it together with JIRA_JQL. Default: rolling, the
+   * first day of the quarter four quarters back (see data-since.ts).
    */
-  dataSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default("2026-01-01"),
+  dataSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(() => rollingDataSince()),
   // Maps real Jira status names (lowercase) → canonical pipeline names
   statusMapping: z.record(z.string(), z.string()).default({}),
   maxIssues: z.coerce.number().int().positive().default(5000),

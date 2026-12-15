@@ -53,7 +53,7 @@ the concept is *not* already known; the code is not self-explanatory to them.
 
 Nothing is required (demo mode). Live mode needs Jira REST credentials at runtime (the Rovo/Atlassian MCP connector is only available
 inside Claude Code, never in the deployed app). Required: `JIRA_BASE_URL`, `JIRA_EMAIL`,
-`JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`. `JIRA_DATA_SINCE` (default `2026-01-01`) is the date from
+`JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`. `JIRA_DATA_SINCE` (default: rolling, first day of the quarter four quarters back — `src/lib/data-since.ts`) is the date from
 which the snapshot is **complete**: it builds the default JQL *and* gates the previous-period
 comparison on the cards — move the two together. **With a scoped token, `JIRA_BASE_URL` must be the Atlassian
 gateway** (`https://api.atlassian.com/ex/jira/<cloudId>`): scoped tokens are not accepted on the site
