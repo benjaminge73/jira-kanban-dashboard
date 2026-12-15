@@ -10,6 +10,9 @@ measured on a real project — use the demo squads and generic examples.
 
 Two modes, decided server-side by `getMode()` (`src/lib/data-source/index.ts`):
 
+- **It must stay valid over time**: nothing may depend on a hardcoded date. The demo window is
+  relative to today (`demoDataSince`), and `generator.test.ts` replays the generator at several future
+  dates (3, 6, 12, 24 months) to prove every period still has data.
 - **Demo (default)**: no `JIRA_*` → the snapshot is generated in memory by `src/lib/mock/generator.ts`
   (deterministic, 5 squads, five quarters). It is the showcase mode: it **must keep working with no
   environment variable at all** (e2e `demo-zero-config.spec.ts`, CI runs with no env).
@@ -57,9 +60,9 @@ gateway** (`https://api.atlassian.com/ex/jira/<cloudId>`): scoped tokens are not
 URL (`https://<site>.atlassian.net`) — Jira then answers
 `/search/jql` **anonymously with `200 {"issues":[]}`** instead of 401. Consequence: `JIRA_BASE_URL` is
 not browsable, so the ticket links need their own optional **`JIRA_SITE_URL`** (`https://<org>.atlassian.net`)
-— unset → no link, no crash. Auth: `APP_PASSWORD` (shared login password — unset → open in demo mode and in
-local dev, but a **production server in live mode refuses every page with 503**: fail closed),
-`CRON_SECRET` (guards the refresh cron; same fail-closed rule in live production). Field IDs default to common
+— unset → no link, no crash. **No login**: the app is a
+public showcase (owner decision 2026-12-15) — no middleware, no password; do not reintroduce one.
+`CRON_SECRET` guards the refresh cron (live production without it → 503). Field IDs default to common
 Jira Cloud values (Team `customfield_10001`, Sprint `customfield_10020`, Story Points
 `customfield_10034`, Epic Link `customfield_10014`); override via `JIRA_*` env. `JIRA_TEAMS` (optional)
 is the squad allow-list. See `.env.example` and the connection guide `docs/connexion-jira.md`.

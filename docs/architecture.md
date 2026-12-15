@@ -63,10 +63,6 @@ le sera pas non plus.
 
 ```mermaid
 flowchart TB
-    subgraph edge["Bord : chaque requête HTTP"]
-        PX["proxy.ts<br/>garde mot de passe"]
-    end
-
     subgraph pages["Pages · React Server Components"]
         L["app/(app)/layout.tsx<br/>sidebar"]
         D["dashboard/page.tsx<br/>onglet Flow"]
@@ -101,7 +97,6 @@ flowchart TB
 
     CRON["api/cron/refresh<br/>1×/jour 05:00 UTC"]
 
-    PX --> pages
     L --> MA
     D --> KA
     Q --> KA
@@ -124,34 +119,15 @@ testable sans réseau (`src/lib/kpi.test.ts`, 475 lignes).
 
 ## 4. Couche par couche
 
-### 4.1 Le portier — `src/proxy.ts`
+### 4.1 Pas de portier
 
-C'est le middleware Next 16 (le fichier s'appelle `proxy.ts` dans cette version, pas
-`middleware.ts`). Il tourne **avant** chaque page.
+L'app est **publique** : c'est une vitrine, sans mot de passe ni middleware. Aucune requête n'est
+filtrée avant les pages. Seule la route du cron (`/api/cron/refresh`, §4.6) vérifie un secret, parce
+qu'en mode live elle déclenche un rechargement complet de Jira.
 
-```ts
-// src/proxy.ts:11
-const PUBLIC_PREFIXES = ["/login", "/api/auth", "/api/cron"]
-```
-
-Le mécanisme, en trois temps :
-
-1. `/login`, `/api/auth` et `/api/cron` passent sans contrôle — sinon tu ne pourrais jamais te
-   connecter, et le cron de Vercel se ferait rediriger vers une page HTML.
-2. Si `APP_PASSWORD` n'est pas défini → **l'app est ouverte** (`src/proxy.ts:17`). Pratique en dev
-   local, à ne pas oublier en prod.
-3. Sinon on compare le cookie `km_session` au token attendu, en **temps constant**
-   (`safeEqual`, `src/lib/auth.ts:21`).
-
-Le token n'est pas le mot de passe : c'est `SHA-256("kanban-maister::" + password)`
-(`src/lib/auth.ts:7`). Pourquoi Web Crypto et pas `node:crypto` ? Parce que le middleware peut
-tourner sur le runtime *edge*, où les modules Node ne sont pas disponibles.
-
-Le cookie est posé par `POST /api/auth` (`src/app/api/auth/route.ts:21`) : `httpOnly` (le JS de la
-page ne peut pas le lire → pas de vol par XSS), `sameSite: lax`, 30 jours.
-
-> ⚠️ Cette auth protège l'accès, pas les identités : **un seul mot de passe partagé**, pas de
-> notion d'utilisateur. C'est assumé pour un dashboard interne, mais ça veut dire zéro traçabilité.
+> ⚠️ Conséquence : si tu branches **ton** Jira (mode live) et que tu déploies, les tickets sont visibles
+> par toute personne qui a l'URL. Pour un usage interne, déploie derrière une protection d'accès de
+> l'hébergeur (par exemple la *Deployment Protection* de Vercel), pas sur une URL publique.
 
 ### 4.2 La config — `src/lib/jira/config.ts`
 
@@ -500,7 +476,6 @@ jamais sur `=== "date"` (`kpis.ts:173`). Un paramètre absent veut dire « date 
 ```mermaid
 sequenceDiagram
     participant N as Navigateur
-    participant P as proxy.ts
     participant L as layout (app)
     participant PG as dashboard/page.tsx
     participant A as getFlowData · server action
@@ -508,9 +483,7 @@ sequenceDiagram
     participant C as Data Cache
     participant J as Jira
 
-    N->>P: GET /dashboard?period=quarter:2026-2
-    P->>P: cookie km_session valide ?
-    P->>L: OK
+    N->>L: GET /dashboard?period=quarter:2026-2
     par en parallèle
         L->>DS: getSprints · getFetchedAt · getDataSince
     and
@@ -621,10 +594,7 @@ validées :
    (`kpi.ts:337`) + le point final `Lead time` = **11**.
 3. **`dev_mandays`, `priority`, `epic_link` sont chargés et mappés mais lus par aucun KPI**
    (vérifié par grep). Ils gonflent le snapshot pour rien tant que personne ne les consomme.
-4. **`src/app/page.tsx` porte le commentaire « Demo mode — no login required »** alors que le mode
-   démo n'existe plus et que le proxy garde bien cette route. Le code est correct (un simple
-   `redirect("/dashboard")`), c'est le commentaire qui ment.
-5. **Le `console.warn` des statuts non mappés est mémoïsé par instance** : sur une lambda chaude, ne
+4. **Le `console.warn` des statuts non mappés est mémoïsé par instance** : sur une lambda chaude, ne
    pas le voir dans les logs ne prouve pas qu'il n'y a rien à mapper.
 
 ---
@@ -652,12 +622,8 @@ Sortie telle quelle de `CLAUDE.md` : pour chaque dossier et fichier, son rôle. 
 
 ```
 src/
-  proxy.ts                 — Next 16 middleware: password gate (redirects to /login)
   app/
-    layout.tsx             — root: providers only (no chrome), so /login is standalone
-    login/page.tsx         — password form → POST /api/auth (sets httpOnly cookie);
-                             cyberpunk look
-    api/auth/route.ts      — verify APP_PASSWORD, set/clear km_session cookie
+    layout.tsx             — root: providers only (no chrome)
     api/cron/refresh/route.ts — daily Vercel cron: revalidateTag + warm the snapshot
     (app)/
       layout.tsx           — sidebar + main; fetches teams, period sub-labels, snapshot time

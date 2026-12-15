@@ -3,14 +3,12 @@ import { test, expect } from "@playwright/test"
 /**
  * "200 serveur" : le minimum qui empêche une PR (Dependabot ou autre) de merger
  * sur une app qui ne démarre plus. Sans variable JIRA_* (cas de la CI), les
- * pages tournent en mode démo et rendent leurs graphiques ; avec APP_PASSWORD
- * et sans cookie, le middleware (`src/proxy.ts`) redirige vers /login avant
- * que la page ne s'exécute. Dans les deux cas la chaîne middleware → page ne
- * doit renvoyer ni 500 ni la page d'erreur Next. Le contenu du mode démo est
+ * pages tournent en mode démo et rendent leurs graphiques : elles ne doivent
+ * renvoyer ni 500 ni la page d'erreur Next. Le contenu du mode démo est
  * vérifié par e2e/demo-zero-config.spec.ts.
  */
 
-const ROUTES = ["/login", "/dashboard", "/quality"]
+const ROUTES = ["/dashboard", "/quality", "/budget"]
 
 test.describe("@smoke 200 serveur", () => {
   for (const route of ROUTES) {

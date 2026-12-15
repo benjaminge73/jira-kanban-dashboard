@@ -11,8 +11,6 @@ import { test, expect } from "@playwright/test"
  * — s'il disait « live » sans JIRA_*, c'est que la bascule de mode est cassée.
  */
 
-test.skip(!!process.env.APP_PASSWORD, "APP_PASSWORD défini : les pages exigent une session")
-
 const ROUTES = [
     { path: "/dashboard", heading: "Flux" },
     { path: "/quality", heading: "Qualité" },

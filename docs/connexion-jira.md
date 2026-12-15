@@ -1,7 +1,6 @@
 # Connecter le dashboard à l'API Jira
 
-> Guide repris de la documentation de l'ancienne app « ATI4 » (client Jira + synchro vers Supabase)
-> et adapté à cette app, qui n'a plus de base : elle lit Jira directement et garde une copie en cache.
+> L'app n'a pas de base de données : elle lit Jira directement et garde une copie en cache.
 > Les pièges notés ici ont tous coûté du temps au moins une fois.
 
 Sans configuration, l'app tourne en **mode démo** (données générées). Elle passe en **mode live** dès
@@ -36,12 +35,15 @@ L'authentification est du **Basic auth** : `email:jeton` encodé en base64 dans 
 | `JIRA_SITE_URL` | non | URL navigable du site, pour les liens « Jira » dans l'UI. Absente → pas de lien |
 | `JIRA_TEAMS` | non | Liste des squads à garder, dans l'ordre d'affichage (`Squad A,Squad B`). Absente → toutes |
 | `JIRA_DATA_SINCE` | non | Date à partir de laquelle les données sont complètes (défaut `2026-01-01`) |
-| `APP_PASSWORD` | non, mais **à mettre en déploiement** | Mot de passe partagé. Absent → app ouverte |
 | `CRON_SECRET` | non | Protège la route du cron quotidien |
 
-Correspondance avec l'ancienne doc ATI4 : `JIRA_USER` → **`JIRA_EMAIL`**, `JIRA_URL` →
+Si tu viens d'une configuration plus ancienne : `JIRA_USER` → **`JIRA_EMAIL`**, `JIRA_URL` →
 **`JIRA_BASE_URL`**, et `JIRA_CLOUD_ID` n'existe plus seul : il s'écrit dans l'URL de la passerelle
-(`JIRA_BASE_URL=https://api.atlassian.com/ex/jira/<cloudId>`). Les variables Supabase ont disparu.
+(`JIRA_BASE_URL=https://api.atlassian.com/ex/jira/<cloudId>`).
+
+> ⚠️ **L'app n'a pas de connexion par mot de passe** : c'est une vitrine publique. Si tu la déploies
+> branchée sur ton Jira, protège le déploiement côté hébergeur (par exemple la *Deployment
+> Protection* de Vercel), sinon tes tickets sont visibles par toute personne qui a l'URL.
 
 Tous les champs optionnels (champs personnalisés, JQL, statuts…) sont commentés dans
 [`.env.example`](../.env.example).
@@ -122,10 +124,10 @@ project = "PROJ" AND (issuetype in (Story, Task, Bug, Defect, Epic)
 
 `JIRA_JQL` remplace le filtre entre parenthèses (pas la clause `project`).
 
-## 6. Rafraîchissement : différences avec ATI4
+## 6. Rafraîchissement : pourquoi pas de synchro « delta »
 
-ATI4 recopiait Jira dans une base Supabase (*upsert* : insérer ou mettre à jour), avec une synchro
-« delta » (`updated >= <date de la dernière synchro>`) déclenchée à la main ou par cron.
+Une approche classique recopie Jira dans une base (*upsert* : insérer ou mettre à jour), avec une
+synchro « delta » (`updated >= <date de la dernière synchro>`).
 
 Ici, **pas de base** : le snapshot complet est gardé dans le **Data Cache** de Next.js (le cache
 persistant du serveur, compressé en gzip parce qu'une entrée est limitée à 2 Mo), et seul le **cron

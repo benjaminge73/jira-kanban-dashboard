@@ -115,17 +115,6 @@ export const translations = {
     // trend
     "trend.vsPrev": "vs prev. period",
     "trend.stable": "≈ stable vs prev.",
-    // auth
-    "auth.title": "Kanban mAIster",
-    "auth.subtitle": "Jira Dashboard — sign in",
-    "auth.password": "Password",
-    "auth.submit": "Sign in",
-    "auth.error": "Incorrect password.",
-    "auth.tagline": "Intelligent Kanban System",
-    "auth.restricted": "Restricted access",
-    "auth.authenticating": "Authenticating...",
-    "auth.granted": "Access granted — redirecting...",
-    "auth.footer": "Restricted access — secured system",
   },
   fr: {
     "nav.flow": "Flux",
@@ -234,16 +223,6 @@ export const translations = {
     "bug.closed": "Fermés",
     "trend.vsPrev": "vs période préc.",
     "trend.stable": "≈ stable vs préc.",
-    "auth.title": "Kanban mAIster",
-    "auth.subtitle": "Tableau de bord Jira — connexion",
-    "auth.password": "Mot de passe",
-    "auth.submit": "Se connecter",
-    "auth.error": "Mot de passe incorrect.",
-    "auth.tagline": "Système Kanban Intelligent",
-    "auth.restricted": "Accès restreint",
-    "auth.authenticating": "Authentification...",
-    "auth.granted": "Accès autorisé — redirection...",
-    "auth.footer": "Accès restreint — Système sécurisé",
   },
 } as const
 

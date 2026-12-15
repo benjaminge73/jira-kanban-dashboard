@@ -19,7 +19,7 @@ It runs in two modes:
 | **Périodes** | Current / previous sprint, the last four quarters, the year, or a custom range — kept in the URL. Every KPI card compares to the previous period, when the data covers it |
 | **Axe** | Date (default) or Sprint, for the charts over time |
 
-Also: FR/EN, light/dark theme, an optional shared password (`APP_PASSWORD`).
+Also: FR/EN, light/dark theme. No login: it is a public showcase.
 
 ## Quickstart (demo mode)
 
@@ -54,11 +54,11 @@ JIRA_PROJECT_KEY=PROJ
 ```
 
 Useful optional variables: `JIRA_TEAMS` (squad roster), `JIRA_SITE_URL` (ticket links),
-`JIRA_DATA_SINCE`, `APP_PASSWORD`, `CRON_SECRET`, and the custom-field IDs — all documented in
+`JIRA_DATA_SINCE`, `CRON_SECRET`, and the custom-field IDs — all documented in
 [.env.example](.env.example).
 
-> ⚠️ **Set `APP_PASSWORD` on any deployment with live data.** Without it the app is open to anyone
-> with the URL — fine for the demo, not for your Jira tickets.
+> ⚠️ **The app has no login.** If you connect your own Jira and deploy it, anyone with the URL sees
+> your tickets: protect the deployment at the host level (e.g. Vercel Deployment Protection).
 
 ---
 
@@ -252,9 +252,7 @@ Jira REST → snapshot (cached, gzipped) → pure KPI functions → server actio
 
 ```
 src/
-  proxy.ts                 — Next 16 middleware: password gate
   app/
-    login/                 — password form → /api/auth (httpOnly cookie)
     api/cron/refresh/      — daily cron: revalidateTag + warm the snapshot
     (app)/dashboard/       — Flow tab
     (app)/quality/         — Quality tab
@@ -287,7 +285,7 @@ string goes through `t()` with EN + FR added together. Details in [CLAUDE.md](CL
 - The **legacy mapping is a reconstruction**. It follows the migration Jira itself played, but a
   legacy status that the migration batch never touched has no official target and would have to be
   inferred from the transition graph.
-- **`APP_PASSWORD` unset leaves the app open.** Convenient locally, not acceptable when deployed.
+- **No login.** Public by design; protect a live deployment at the host level.
 
 ## License
 
