@@ -14,6 +14,7 @@ import { test, expect } from "@playwright/test"
 const ROUTES = [
     { path: "/dashboard", heading: "Flux" },
     { path: "/quality", heading: "Qualité" },
+    { path: "/budget", heading: "Budget" },
 ]
 
 test.describe("@smoke mode démo — zéro configuration", () => {

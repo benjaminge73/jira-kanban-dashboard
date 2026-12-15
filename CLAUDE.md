@@ -114,6 +114,12 @@ Le détail de chaque fichier (arborescence annotée) est dans `docs/architecture
   `updated >= <watermark>` sync needs a durable store to merge into and to
   hold the watermark; the Data Cache is evictable and cleared on deploy, so a delta there would silently
   degrade to a full sync and buy nothing a user can feel.
+- **Budget tab is demo-only**: Jira carries no financial data and there is no store, so in live mode
+  `getBilledDays`/`getPlannedRates` answer `[]`, `SidebarNav` hides the link and `/budget` redirects to
+  `/dashboard`. Do not reintroduce a JSON store or an admin page to feed it. Demo figures come from
+  `lib/mock/financial.ts` (seeded per squad × month/week, window `demoDataSince(now)` → today, planned
+  budget to the end of the year); computations are pure in `lib/financial/budget.ts` (prorated on working
+  days, planned clipped to the last billed day, comparison gated on `dataSince` like the other cards).
 - **No silent fallback**: if Jira fails, throw — `src/app/error.tsx` renders it; details stay server-side.
   `fetchSnapshot` also throws on **0 issues**, since that is how bad credentials surface (see Environment).
 

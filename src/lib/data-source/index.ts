@@ -9,6 +9,7 @@
 import { getJiraData, getJiraRejectionComments } from "../jira"
 import { getJiraConfig, isJiraConfigured } from "../jira/config"
 import { demoRejectionComments, generateDemoSnapshot, type DemoSnapshot } from "../mock/generator"
+import { filterBilledDays, generateDemoFinancials, type DemoFinancials } from "../mock/financial"
 import { orderTeams, colorForTeams, TEAM_ORDER } from "../teams"
 import { scopeSnapshot } from "./scope"
 import type { AppMode, DataSource } from "./types"
@@ -30,6 +31,16 @@ function getDemo() {
   return demoCache.__demo
 }
 
+// Budget figures: same once-per-day regeneration, separate entry since only /budget needs them.
+const financialCache = globalThis as typeof globalThis & { __demoFinancials?: { day: string; data: DemoFinancials } }
+function getDemoFinancials() {
+  const day = new Date().toISOString().slice(0, 10)
+  if (financialCache.__demoFinancials?.day !== day) {
+    financialCache.__demoFinancials = { day, data: generateDemoFinancials(new Date()) }
+  }
+  return financialCache.__demoFinancials.data
+}
+
 const demoSource: DataSource = {
   getTickets: async () => scopeSnapshot(getDemo().snap.tickets, getDemo().snap.transitions, TEAM_ORDER).tickets,
   getTransitions: async () => scopeSnapshot(getDemo().snap.tickets, getDemo().snap.transitions, TEAM_ORDER).transitions,
@@ -39,6 +50,8 @@ const demoSource: DataSource = {
   getRejectionComments: async (issueKey, transitionDate) => demoRejectionComments(issueKey, transitionDate),
   getTeams: async () => [...TEAM_ORDER],
   getTeamColors: async () => colorForTeams([...TEAM_ORDER]),
+  getBilledDays: async (periodType, range) => filterBilledDays(getDemoFinancials().billed, periodType, range),
+  getPlannedRates: async () => getDemoFinancials().plannedRates,
 }
 
 // ── Live: Jira.
@@ -65,6 +78,9 @@ const liveSource: DataSource = {
     getJiraRejectionComments(issueKey, transitionDate),
   getTeams: getAllTeams,
   getTeamColors: async () => colorForTeams(await getAllTeams()),
+  // No financial data in Jira and no store (see types.ts): the Budget tab is demo-only.
+  getBilledDays: async () => [],
+  getPlannedRates: async () => [],
 }
 
 export function getDataSource(): DataSource {

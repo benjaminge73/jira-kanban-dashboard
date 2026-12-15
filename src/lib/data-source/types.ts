@@ -1,5 +1,6 @@
 import type { KanbanTicket, StatusTransition } from "../../types/kanban"
 import type { SprintInfo } from "../sprints"
+import type { BilledDayEntry, DateRange, PlannedRate } from "../../types/financial"
 
 /** "live" = Jira, "demo" = generated data. Decided server-side from the env. */
 export type AppMode = "live" | "demo"
@@ -30,4 +31,12 @@ export interface DataSource {
   getTeams(): Promise<string[]>
   /** Hex color per team (chart fallbacks behind CSS variables). */
   getTeamColors(): Promise<Record<string, string>>
+  /**
+   * Budget page. Billed man-days of the given granularity overlapping the range.
+   * Demo only: Jira carries no financial data and there is no store, so live
+   * answers [] (and the Budget tab is hidden, /budget redirects).
+   */
+  getBilledDays(periodType: "week" | "month", range?: DateRange): Promise<BilledDayEntry[]>
+  /** Planned monthly budget per squad. Same as above: [] in live mode. */
+  getPlannedRates(): Promise<PlannedRate[]>
 }

@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
-import { TrendingUp, CheckCircle } from "lucide-react"
+import { TrendingUp, CheckCircle, Wallet } from "lucide-react"
+import type { AppMode } from "@/lib/data-source/types"
 import { useLanguage } from "@/lib/i18n/context"
 
 /**
@@ -12,8 +13,11 @@ import { useLanguage } from "@/lib/i18n/context"
  *
  * Split out of Sidebar because useSearchParams needs its own Suspense boundary —
  * same reason PeriodSidebar is separate.
+ *
+ * Budget is demo-only: Jira has no financial data and the app no store, so the
+ * link is hidden in live mode (and /budget redirects to /dashboard there).
  */
-export function SidebarNav({ isCollapsed }: { isCollapsed: boolean }) {
+export function SidebarNav({ isCollapsed, mode }: { isCollapsed: boolean; mode: AppMode }) {
     const pathname = usePathname()
     const searchParams = useSearchParams()
     const { t } = useLanguage()
@@ -22,6 +26,7 @@ export function SidebarNav({ isCollapsed }: { isCollapsed: boolean }) {
     const navItems = [
         { icon: TrendingUp, label: t("nav.flow"), href: "/dashboard" },
         { icon: CheckCircle, label: t("nav.quality"), href: "/quality" },
+        ...(mode === "demo" ? [{ icon: Wallet, label: t("nav.budget"), href: "/budget" }] : []),
     ]
 
     return (
