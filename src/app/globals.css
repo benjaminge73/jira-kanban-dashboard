@@ -33,10 +33,22 @@
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
 
-    --color-brand-goog: var(--brand-goog);
-    --color-brand-aapl: var(--brand-aapl);
-    --color-brand-msft: var(--brand-msft);
-    --color-brand-average: #EE7307;
+    --color-team-chk: var(--team-chk);
+    --color-team-cat: var(--team-cat);
+    --color-team-mob: var(--team-mob);
+    --color-team-data: var(--team-data);
+    --color-team-plat: var(--team-plat);
+    --color-team-average: var(--team-average);
+    --color-rejection-dev: var(--rejection-dev);
+    --color-rejection-qa: var(--rejection-qa);
+    --color-rejection-business: var(--rejection-business);
+    --color-rejection-review: var(--rejection-review);
+    --color-rejection-testit: var(--rejection-testit);
+    --color-rejection-testqa: var(--rejection-testqa);
+    --color-rejection-testbu: var(--rejection-testbu);
+    --color-rejection-release: var(--rejection-release);
+    --color-bug-open: var(--bug-open);
+    --color-bug-closed: var(--bug-closed);
 
     /* Glow shadows */
     --shadow-glow-cyan: 0 0 20px rgba(0, 212, 255, 0.35), 0 0 40px rgba(0, 212, 255, 0.15);
@@ -83,10 +95,36 @@
     --neon-pink: #cc0059;
     --neon-yellow: #cc9600;
 
-    --brand-goog: #ef4444;
-    --brand-aapl: #606060;
-    --brand-msft: #00a4ef;
-    --brand-average: #EE7307;
+    --team-chk: #00a8cc;
+    --team-cat: #00b368;
+    --team-mob: #d6005c;
+    --team-data: #d99700;
+    --team-plat: #7c5cd6;
+    /* Aggregate, not a squad: neutral ink so it never reads as a sixth team.
+       The old #EE7307 sat at CVD ΔE 3.6 from --team-data — indistinguishable. */
+    --team-average: #0f172a;
+
+    /* Indicators are NOT teams: single-hue ordinal ramp along the pipeline
+       (Dev → QA → Business), deliberately outside the neon squad hues. */
+    --rejection-dev: #fb923c;
+    --rejection-qa: #ea580c;
+    --rejection-business: #7c2d12;
+    /* 5-step ordinal ramp (In review → Test IT → Test QA → Validation BU →
+       Release), all dark enough to clear 3:1 on the white surface. */
+    --rejection-review: #fb923c;
+    --rejection-testit: #f2711c;
+    --rejection-testqa: #ea580c;
+    --rejection-testbu: #b23c0e;
+    --rejection-release: #7c2d12;
+
+    /* Status colours are reserved and NOT themed: they mean "bad" / "good", not
+       "series 1" / "series 2". Both clear 3:1 on the light and the dark surface. */
+    --bug-open: #d03b3b;
+    --bug-closed: #0ca30c;
+
+    /* Faint background grid: bright cyan reads as noise on a white surface,
+       so light mode uses a much softer, ink-tinted line. */
+    --grid-line: rgba(0, 40, 87, 0.05);
 }
 
 /* ─── Dark mode — Cyberpunk principal ─── */
@@ -124,10 +162,26 @@
     --neon-pink: #ff006e;
     --neon-yellow: #ffbe0b;
 
-    --brand-goog: #ef4444;
-    --brand-aapl: #a2aaad;
-    --brand-msft: #00a4ef;
-    --brand-average: #ffb347;
+    --team-chk: #00d4ff;
+    --team-cat: #00ff88;
+    --team-mob: #ff006e;
+    --team-data: #ffbe0b;
+    --team-plat: #a78bfa;
+    /* See the light block: neutral ink. The old #ffb347 sat at CVD ΔE 5.2
+       (tritan) from --team-data. */
+    --team-average: #e2ecf7;
+
+    --rejection-dev: #fed7aa;
+    --rejection-qa: #fb923c;
+    --rejection-business: #c2410c;
+    /* 5-step ordinal ramp on the dark surface (lighter → darker along the flow). */
+    --rejection-review: #fed7aa;
+    --rejection-testit: #fdba74;
+    --rejection-testqa: #fb923c;
+    --rejection-testbu: #ea7317;
+    --rejection-release: #c2410c;
+
+    --grid-line: rgba(0, 212, 255, 0.03);
 }
 
 @layer base {
@@ -136,16 +190,20 @@
     }
 
     html {
+        color-scheme: light;
+    }
+
+    .dark {
         color-scheme: dark;
     }
 
     body {
         @apply bg-background text-foreground;
         font-feature-settings: "rlig" 1, "calt" 1;
-        /* Subtle cyberpunk grid in background */
+        /* Subtle cyberpunk grid in background, theme-aware via --grid-line */
         background-image:
-            linear-gradient(rgba(0, 212, 255, 0.03) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0, 212, 255, 0.03) 1px, transparent 1px);
+            linear-gradient(var(--grid-line) 1px, transparent 1px),
+            linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
         background-size: 40px 40px;
     }
 

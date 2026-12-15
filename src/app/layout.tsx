@@ -1,12 +1,7 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Sidebar } from "@/components/layout/sidebar";
-import { ConfigWarningBanner } from "@/components/layout/config-warning-banner";
 import { LanguageProvider } from "@/lib/i18n/context";
-import { getDataSource, getMode } from "@/lib/data-source";
-import { getAppSettings } from "@/lib/actions/settings";
-import { getPartialJiraConfigWarning } from "@/lib/jira/config";
 
 const geistSans = Geist({
     variable: "--font-geist-sans",
@@ -20,21 +15,16 @@ const geistMono = Geist_Mono({
 
 export const metadata = {
     title: "Kanban mAIster",
-    description: "Kanban Analytics Dashboard — flow, quality and budget KPIs",
+    description: "Kanban analytics for Jira — flow & quality KPIs",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
     children,
 }: Readonly<{
     children: React.ReactNode;
 }>) {
-    const mode = getMode();
-    const { showBudgetTab } = await getAppSettings();
-    const calendarBounds = getDataSource().getCalendarBounds();
-    const missingJiraVars = getPartialJiraConfigWarning();
-
     return (
-        <html lang="en" suppressHydrationWarning>
+        <html lang="fr" suppressHydrationWarning>
             <body
                 className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
             >
@@ -44,20 +34,7 @@ export default async function RootLayout({
                     enableSystem={false}
                     disableTransitionOnChange
                 >
-                    <LanguageProvider>
-                        <div className="flex h-screen overflow-hidden">
-                            {/* Sidebar fixed on the left */}
-                            <Sidebar mode={mode} showBudgetTab={showBudgetTab} calendarBounds={calendarBounds} />
-
-                            {/* Main Content Area */}
-                            <main className="flex-1 overflow-y-auto">
-                                {missingJiraVars.length > 0 && (
-                                    <ConfigWarningBanner missing={missingJiraVars} />
-                                )}
-                                {children}
-                            </main>
-                        </div>
-                    </LanguageProvider>
+                    <LanguageProvider>{children}</LanguageProvider>
                 </ThemeProvider>
             </body>
         </html>

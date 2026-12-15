@@ -4,6 +4,17 @@ import React from "react"
 import { useLanguage } from "@/lib/i18n/context"
 import type { TranslationKey } from "@/lib/i18n/translations"
 
+/**
+ * A KPI card: value, a 💡 explaining how it is computed, and a comparison with
+ * the previous period.
+ *
+ * The coloured frame *is* the comparison — green when the metric moved the right
+ * way, red the wrong way, none at all when there is no previous period. So
+ * `pastValue`/`pastPct` may be null: null means "no data back then", which is
+ * not a real 0. The old code parsed the 0 that an empty window returns as a
+ * genuine value and invented deltas like "+46.8 vs prev. period" on a year with
+ * no 2025 data loaded.
+ */
 export function TrendMetricCard({
     title,
     titleKey,
@@ -14,8 +25,6 @@ export function TrendMetricCard({
     pastPct,
     tooltip,
     higherIsBetter = true,
-    isColoredCard = false,
-    variant = "default"
 }: {
     title?: string | React.ReactNode,
     titleKey?: TranslationKey,
@@ -26,61 +35,52 @@ export function TrendMetricCard({
     pastPct?: number | null,
     tooltip?: React.ReactNode,
     higherIsBetter?: boolean,
-    isColoredCard?: boolean,
-    variant?: "default" | "success" | "warning" | "danger"
 }) {
     const { t } = useLanguage()
-
-    let colorClass = "text-foreground";
-    const bgClass = "bg-card";
 
     let trendLabel: string | null = null
     let trendIsGood: boolean | null = null
 
-    let delta = 0;
-    let hasDelta = false;
+    let delta = 0
+    let hasDelta = false
 
     if (currentPct !== undefined && currentPct !== null && pastPct !== undefined && pastPct !== null) {
-        delta = currentPct - pastPct;
-        hasDelta = true;
-    } else if (pastValue) {
-        const cv = parseFloat(value);
-        const pv = parseFloat(pastValue);
+        delta = currentPct - pastPct
+        hasDelta = true
+    } else if (pastValue !== undefined && pastValue !== null) {
+        const cv = parseFloat(value)
+        const pv = parseFloat(pastValue)
         if (!isNaN(cv) && !isNaN(pv)) {
-            delta = cv - pv;
-            hasDelta = true;
+            delta = cv - pv
+            hasDelta = true
         }
     }
 
     if (hasDelta) {
         if (Math.abs(delta) >= 0.5) {
-            trendIsGood = higherIsBetter ? delta > 0 : delta < 0;
-            const sign = delta > 0 ? "+" : "-";
-            const formattedDelta = (currentPct !== undefined) ? `${Math.abs(delta).toFixed(1)}%` : Math.abs(delta).toFixed(1);
-            trendLabel = `${sign}${formattedDelta} ${t("trend.vsPrev")}`;
+            trendIsGood = higherIsBetter ? delta > 0 : delta < 0
+            const sign = delta > 0 ? "+" : "-"
+            const formattedDelta = currentPct !== undefined ? `${Math.abs(delta).toFixed(1)}%` : Math.abs(delta).toFixed(1)
+            trendLabel = `${sign}${formattedDelta} ${t("trend.vsPrev")}`
         } else {
-            trendLabel = t("trend.stable");
-            trendIsGood = true;
+            trendLabel = t("trend.stable")
+            trendIsGood = null // flat: neither good nor bad
         }
     }
 
-    let borderClass = variant && variant !== "default" ? {
-        default: "",
-        success: "border-emerald-500/30",
-        warning: "border-amber-500/30",
-        danger: "border-red-500/30",
-    }[variant] : "";
-
-    if (isColoredCard && currentPct !== undefined && currentPct !== null) {
-        const isGoodState = higherIsBetter ? currentPct >= 100 : currentPct <= 100;
-        colorClass = isGoodState ? "text-emerald-500" : "text-red-500";
-        borderClass = isGoodState ? "border-emerald-500/30" : "border-red-500/30";
-    }
+    // No comparison → no frame. Flat → neutral frame.
+    const borderClass = !hasDelta
+        ? ""
+        : trendIsGood === null
+            ? "border-muted-foreground/30"
+            : trendIsGood
+                ? "border-emerald-500/40"
+                : "border-red-500/40"
 
     const resolvedTitle = titleKey ? t(titleKey) : title
 
     return (
-        <div className={`rounded-xl border shadow-sm ${bgClass} ${borderClass}`}>
+        <div className={`rounded-xl border shadow-sm bg-card ${borderClass}`}>
             <div className="p-6 flex flex-row items-center justify-between space-y-0 pb-2">
                 <div className="flex items-center gap-2">
                     <h3 className="tracking-tight text-sm font-medium text-muted-foreground">{resolvedTitle}</h3>
@@ -95,17 +95,19 @@ export function TrendMetricCard({
                 </div>
             </div>
             <div className="p-6 pt-0 space-y-1">
-                <div className={`text-3xl font-bold font-mono tracking-tighter flex items-end gap-2 ${colorClass}`}>
+                <div className="text-3xl font-bold font-mono tracking-tighter flex items-end gap-2 text-foreground">
                     {value}
                 </div>
                 {subtitle && <p className="text-xs text-muted-foreground font-medium">{subtitle}</p>}
 
-                {trendLabel && (
+                {trendLabel ? (
                     <div className={`text-xs font-semibold pt-1 ${trendIsGood === null ? "text-muted-foreground" :
                         trendIsGood ? "text-emerald-500" : "text-red-500"
                         }`}>
                         {trendLabel}
                     </div>
+                ) : (
+                    <div className="text-xs font-medium pt-1 text-muted-foreground/50">{t("trend.noComparison")}</div>
                 )}
             </div>
         </div>

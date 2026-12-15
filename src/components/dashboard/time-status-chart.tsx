@@ -8,25 +8,34 @@ export type TimeStatusData = {
     [seriesKey: string]: string | number | null
 }
 
-const AVERAGE_KEY = "Moyenne"
-const averageColor = "var(--brand-average, #f97316)"
+import { teamSlug } from "@/lib/teams"
+
+// The aggregate series is a MEDIAN (owner decision 22/07), rendered as the dashed
+// neutral line. Its key must match MEDIAN_ROW in kpi.ts and AVERAGE_KEY in teams.ts.
+const AVERAGE_KEY = "Médiane"
+// Fallback must match AVERAGE_COLOR in teams.ts — it used to diverge (#f97316).
+const averageColor = "var(--team-average, #e2ecf7)"
 
 // CSS variable (overridable in globals.css) with a hex fallback from the data source
-function brandCssColor(brand: string, brandColors: Record<string, string>): string {
-    const slug = brand.toLowerCase().replace(/[^a-z0-9]/g, "")
-    return `var(--brand-${slug}, ${brandColors[brand] || "#999"})`
+function teamCssColor(team: string, teamColors: Record<string, string>): string {
+    return `var(--team-${teamSlug(team)}, ${teamColors[team] || "#999"})`
 }
 
 /** Compute cumulative running totals per series, keeping per-status original values alongside (_key) */
 function toCumulative(data: TimeStatusData[], seriesKeys: string[]): TimeStatusData[] {
     const sums: Record<string, number> = {}
+    // The last row is the cycle time (first in-progress → Done), not time spent in a
+    // column: it is a total already, so it REPLACES the running sum instead of being
+    // added to it. The gap it leaves above the last column is the off-flow time.
+    const cycleStatus = data.length ? data[data.length - 1].status : ""
     return data.map(pt => {
         const out: TimeStatusData = { status: pt.status }
+        const isDone = pt.status === cycleStatus
         for (const key of seriesKeys) {
             const value = pt[key]
             if (typeof value === "number") {
-                sums[key] = (sums[key] || 0) + value
-                out[key] = Number(sums[key].toFixed(1))
+                if (!isDone) sums[key] = (sums[key] || 0) + value
+                out[key] = Number((isDone ? value : sums[key]).toFixed(1))
             } else {
                 out[key] = null
             }
@@ -38,42 +47,23 @@ function toCumulative(data: TimeStatusData[], seriesKeys: string[]): TimeStatusD
 
 type SeriesKey = { key: string; color: string }
 
-// Module-level component (not redefined per render): needs cumulativeData/seriesKeys/hiddenSeries
-// as props since it can no longer close over TimeStatusChart's render scope.
-function CustomTooltip({ active, label, cumulativeData, seriesKeys, hiddenSeries }: {
-    active?: boolean
-    label?: string
-    cumulativeData: TimeStatusData[]
-    seriesKeys: SeriesKey[]
-    hiddenSeries: Record<string, boolean>
+function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSeries }: {
+    active?: boolean; label?: string; cumulativeData: TimeStatusData[]; seriesKeys: SeriesKey[]; hiddenSeries: Record<string, boolean>
 }) {
     if (!active) return null
-
-    // Find the original per-status data for the hovered status
     const originalPoint = cumulativeData.find(d => d.status === label)
     if (!originalPoint) return null
-
-    // Build per-status display entries from the original (non-cumulative) values
-    const perStatusEntries = seriesKeys.map(({ key, color }) => ({
-        key,
-        color,
-        perStatus: originalPoint[`_${key}`] as number | null,
-    }))
-
-    // Only show visible, non-null entries, sorted by per-status value desc (average last)
-    const visible = perStatusEntries
+    const visible = seriesKeys
+        .map(({ key, color }) => ({ key, color, perStatus: originalPoint[`_${key}`] as number | null }))
         .filter(e => !hiddenSeries[e.key] && e.perStatus !== null)
         .sort((a, b) => {
             if (a.key === AVERAGE_KEY) return 1
             if (b.key === AVERAGE_KEY) return -1
             return (b.perStatus ?? 0) - (a.perStatus ?? 0)
         })
-
     if (visible.length === 0) return null
-
     return (
-        <div className="bg-card/95 backdrop-blur-md border border-border p-4 rounded-xl shadow-2xl min-w-[200px]"
-            style={{ borderColor: "rgba(0,212,255,0.15)" }}>
+        <div className="bg-card/95 backdrop-blur-md border border-border p-4 rounded-xl shadow-2xl min-w-[200px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
             <p className="text-sm font-bold text-foreground mb-2 border-b border-border/50 pb-2">{label}</p>
             <div className="space-y-1.5">
                 {visible.map(e => (
@@ -83,9 +73,7 @@ function CustomTooltip({ active, label, cumulativeData, seriesKeys, hiddenSeries
                             <span className="text-xs font-semibold text-muted-foreground">{e.key}</span>
                         </div>
                         <div className="flex items-baseline gap-0.5">
-                            <span className="text-sm font-bold font-mono text-foreground">
-                                {Number(e.perStatus).toFixed(1)}
-                            </span>
+                            <span className="text-sm font-bold font-mono text-foreground">{Number(e.perStatus).toFixed(1)}</span>
                             <span className="text-[10px] uppercase font-bold text-muted-foreground/60">d</span>
                         </div>
                     </div>
@@ -95,15 +83,15 @@ function CustomTooltip({ active, label, cumulativeData, seriesKeys, hiddenSeries
     )
 }
 
-export function TimeStatusChart({ data, brands, brandColors }: {
+export function TimeStatusChart({ data, teams, teamColors }: {
     data: TimeStatusData[]
-    brands: string[]
-    brandColors: Record<string, string>
+    teams: string[]
+    teamColors: Record<string, string>
 }) {
     const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({})
 
     const seriesKeys = [
-        ...brands.map(brand => ({ key: brand, color: brandCssColor(brand, brandColors) })),
+        ...teams.map(team => ({ key: team, color: teamCssColor(team, teamColors) })),
         { key: AVERAGE_KEY, color: averageColor },
     ]
 
@@ -171,7 +159,7 @@ export function TimeStatusChart({ data, brands, brandColors }: {
                                 strokeDasharray: "5 4",
                                 strokeOpacity: 0.6,
                             }}
-                            content={<CustomTooltip cumulativeData={cumulativeData} seriesKeys={seriesKeys} hiddenSeries={hiddenSeries} />}
+                            content={<TimeStatusTooltip cumulativeData={cumulativeData} seriesKeys={seriesKeys} hiddenSeries={hiddenSeries} />}
                             wrapperStyle={{ zIndex: 10 }}
                         />
                         {seriesKeys.map(({ key, color }) => (

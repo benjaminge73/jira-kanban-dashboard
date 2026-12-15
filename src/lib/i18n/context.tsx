@@ -9,8 +9,10 @@ interface LanguageContextValue {
   t: (key: TranslationKey, vars?: Record<string, string>) => string
 }
 
+// FR is the default (French-speaking audience). EN stays
+// available via the sidebar toggle, and an explicit choice wins (localStorage).
 const LanguageContext = createContext<LanguageContextValue>({
-  locale: "en",
+  locale: "fr",
   setLocale: () => {},
   t: (key) => key,
 })
@@ -18,15 +20,14 @@ const LanguageContext = createContext<LanguageContextValue>({
 const STORAGE_KEY = "kanban-locale"
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>("en")
+  const [locale, setLocaleState] = useState<Locale>("fr")
 
-  // Hydrate from localStorage once on mount. Deliberately an effect (not a lazy
-  // useState initializer): localStorage is unavailable during SSR, so reading it
-  // eagerly would desync the server-rendered locale from the client's stored one.
+  // Hydrate from localStorage once on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY) as Locale | null
       if (stored === "fr" || stored === "en") {
+        // Hydration from localStorage is intentionally a one-shot post-mount sync.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setLocaleState(stored)
       }
