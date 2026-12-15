@@ -15,7 +15,7 @@ export function QualityKpiCards({ cards }: { cards: QualityData["cards"] }) {
             <TrendMetricCard titleKey="quality.ftrVolume" value={`${cards.ftrVolume}%`} currentPct={cards.ftrVolume} pastPct={cards.ftrVolumePast} higherIsBetter tooltip={t("quality.ftrTooltip")} />
             <TrendMetricCard titleKey="quality.ftrPoints" value={`${cards.ftrPoints}%`} currentPct={cards.ftrPoints} pastPct={cards.ftrPointsPast} higherIsBetter tooltip={t("quality.ftrPointsTooltip")} />
             <TrendMetricCard titleKey="quality.bugsCreated" value={String(cards.bugsCreated)} pastValue={past(cards.bugsCreatedPast)} higherIsBetter={false} tooltip={t("quality.bugsCreatedTooltip")} />
-            <TrendMetricCard titleKey="quality.bugResolve" value={`${cards.bugResolution} ${d}`} pastValue={past(cards.bugResolutionPast)} higherIsBetter={false} tooltip={t("quality.bugResolveTooltip")} />
+            <TrendMetricCard titleKey="quality.bugResolve" value={`${cards.bugResolution} ${d}`} pastValue={past(cards.bugResolutionPast)} higherIsBetter={false} deltaUnit={d} tooltip={t("quality.bugResolveTooltip")} />
         </div>
     )
 }

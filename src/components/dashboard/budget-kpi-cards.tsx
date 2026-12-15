@@ -12,13 +12,13 @@ export function BudgetKpiCards({ cards, past }: { cards: BudgetData["cards"]; pa
     return (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             <TrendMetricCard titleKey="budget.totalBilled" value={`${cards.totalBilled} ${u}`}
-                pastValue={past ? String(past.totalBilled) : null} higherIsBetter={false} tooltip={t("budget.totalBilledTooltip")} />
+                pastValue={past ? String(past.totalBilled) : null} higherIsBetter={false} deltaUnit={u} tooltip={t("budget.totalBilledTooltip")} />
             <TrendMetricCard titleKey="budget.totalPlanned" value={`${cards.totalPlanned} ${u}`}
-                pastValue={past ? String(past.totalPlanned) : null} higherIsBetter={false} tooltip={t("budget.totalPlannedTooltip")} />
+                pastValue={past ? String(past.totalPlanned) : null} higherIsBetter={false} deltaUnit={u} tooltip={t("budget.totalPlannedTooltip")} />
             <TrendMetricCard titleKey="budget.gap" value={`${sign(cards.gapPct)}${cards.gapPct}%`}
-                pastValue={past ? String(past.gapPct) : null} higherIsBetter={false} tooltip={t("budget.gapTooltip")} />
+                pastValue={past ? String(past.gapPct) : null} higherIsBetter={false} deltaUnit={t("unit.pts")} tooltip={t("budget.gapTooltip")} />
             <TrendMetricCard titleKey="budget.burnRate" value={`${cards.burnRate}%`}
-                pastValue={past ? String(past.burnRate) : null} higherIsBetter={false} tooltip={t("budget.burnRateTooltip")} />
+                pastValue={past ? String(past.burnRate) : null} higherIsBetter={false} deltaUnit={t("unit.pts")} tooltip={t("budget.burnRateTooltip")} />
         </div>
     )
 }

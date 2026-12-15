@@ -25,6 +25,7 @@ export function TrendMetricCard({
     pastPct,
     tooltip,
     higherIsBetter = true,
+    deltaUnit,
 }: {
     title?: string | React.ReactNode,
     titleKey?: TranslationKey,
@@ -35,6 +36,8 @@ export function TrendMetricCard({
     pastPct?: number | null,
     tooltip?: React.ReactNode,
     higherIsBetter?: boolean,
+    /** Unit appended to the delta ("j", "SP", "JH"…); omitted for plain counts. */
+    deltaUnit?: string,
 }) {
     const { t } = useLanguage()
 
@@ -43,6 +46,8 @@ export function TrendMetricCard({
 
     let delta = 0
     let hasDelta = false
+    // Two whole numbers (epics, bugs) compare as a whole number: "+4", not "+4.0".
+    let wholeNumbers = false
 
     if (currentPct !== undefined && currentPct !== null && pastPct !== undefined && pastPct !== null) {
         delta = currentPct - pastPct
@@ -53,6 +58,7 @@ export function TrendMetricCard({
         if (!isNaN(cv) && !isNaN(pv)) {
             delta = cv - pv
             hasDelta = true
+            wholeNumbers = Number.isInteger(cv) && Number.isInteger(pv)
         }
     }
 
@@ -60,7 +66,8 @@ export function TrendMetricCard({
         if (Math.abs(delta) >= 0.5) {
             trendIsGood = higherIsBetter ? delta > 0 : delta < 0
             const sign = delta > 0 ? "+" : "-"
-            const formattedDelta = currentPct !== undefined ? `${Math.abs(delta).toFixed(1)}%` : Math.abs(delta).toFixed(1)
+            const abs = Math.abs(delta).toFixed(wholeNumbers ? 0 : 1)
+            const formattedDelta = currentPct !== undefined ? `${abs}%` : deltaUnit ? `${abs} ${deltaUnit}` : abs
             trendLabel = `${sign}${formattedDelta} ${t("trend.vsPrev")}`
         } else {
             trendLabel = t("trend.stable")
