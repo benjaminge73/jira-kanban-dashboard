@@ -64,10 +64,6 @@ export default async function QualityPage({
             </div>
 
             <div className="pt-8 border-t border-border/50">
-                <h2 className="text-2xl font-semibold tracking-tight mb-2 text-foreground/90">
-                    <TranslatedText k="quality.rejectionOverview" />
-                </h2>
-                <p className="text-muted-foreground mb-6"><TranslatedText k="quality.rejectionOverviewSub" /></p>
                 <QualityRejectionsDetail data={quality.rejectionsDetailByTeam} jiraSiteUrl={meta.jiraSiteUrl} />
             </div>
 

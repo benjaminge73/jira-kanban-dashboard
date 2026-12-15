@@ -1,6 +1,7 @@
 "use client"
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from "recharts"
+import { useLanguage } from "@/lib/i18n/context"
 import { REJECTION_CATEGORIES, type RejectionCategory } from "@/lib/status-map"
 
 // Same ordinal ramp as the rejection-origins donut and the detail list: an
@@ -16,6 +17,7 @@ const COLORS: Record<RejectionCategory, string> = {
 type Row = { team: string; code: string } & Record<RejectionCategory, number>
 
 function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payload: Row }[] }) {
+    const { t } = useLanguage()
     if (active && payload && payload.length) {
         const row: Row = payload[0].payload
         const total = REJECTION_CATEGORIES.reduce((a, c) => a + row[c], 0)
@@ -32,7 +34,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payl
                     </div>
                 ))}
                 <div className="flex items-center justify-between gap-4 text-xs mt-1.5 pt-1.5 border-t border-border/50">
-                    <span className="text-muted-foreground/60 uppercase font-bold text-[10px]">Total</span>
+                    <span className="text-muted-foreground/60 uppercase font-bold text-[10px]">{t("common.total")}</span>
                     <span className="font-mono font-bold text-foreground">{total}</span>
                 </div>
             </div>
@@ -54,7 +56,7 @@ export function QualityTeamBreakdown({ data }: { data: Row[] }) {
                     <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} />
                     <YAxis dataKey="code" type="category" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-10} width={48} />
                     <Tooltip cursor={{ fill: "var(--muted)", opacity: 0.2 }} content={<CustomTooltip />} />
-                    <Legend height={28} iconType="circle" wrapperStyle={{ fontSize: "11px", fontWeight: 600 }} />
+                    <Legend height={28} itemSorter={null} iconType="circle" wrapperStyle={{ fontSize: "11px", fontWeight: 600 }} />
                     {REJECTION_CATEGORIES.map((cat, i) => (
                         <Bar key={cat} dataKey={cat} name={cat} stackId="rejections" fill={COLORS[cat]}
                             radius={i === 0 ? [4, 0, 0, 4] : i === last ? [0, 4, 4, 0] : undefined}

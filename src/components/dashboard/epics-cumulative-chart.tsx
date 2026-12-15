@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { AreaChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { teamSlug, teamCode } from "@/lib/teams"
+import { useLanguage } from "@/lib/i18n/context"
 
 type Bucket = { sprint: string; [team: string]: number | string }
 
@@ -15,6 +16,7 @@ type Series = { key: string; color: string }
 function EpicsTooltip({ active, label, data, series, hidden }: {
     active?: boolean; label?: string; data: Bucket[]; series: Series[]; hidden: Record<string, boolean>
 }) {
+    const { t } = useLanguage()
     if (!active) return null
     const pt = data.find((d) => d.sprint === label)
     if (!pt) return null
@@ -29,7 +31,7 @@ function EpicsTooltip({ active, label, data, series, hidden }: {
                     </div>
                 ))}
                 <div className="flex items-center justify-between gap-6 border-t border-white/10 pt-1.5 mt-1">
-                    <span className="text-xs font-bold">Total</span>
+                    <span className="text-xs font-bold">{t("common.total")}</span>
                     <span className="text-sm font-bold font-mono text-neon-cyan">{pt.Total as number}</span>
                 </div>
             </div>
@@ -86,7 +88,7 @@ export function EpicsCumulativeChart({ data, teams, teamColors }: {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
                         <XAxis dataKey="sprint" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dy={12} interval={tickInterval} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-6} allowDecimals={false} />
-                        <Tooltip cursor={{ stroke: "#00d4ff", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<EpicsTooltip data={data} series={series} hidden={hidden} />} />
+                        <Tooltip cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<EpicsTooltip data={data} series={series} hidden={hidden} />} />
                         {series.map((s) => (
                             <Area key={s.key} type="monotone" dataKey={s.key} stackId="epics" stroke="none"
                                 fill={`url(#epgrad-${teamSlug(s.key)})`} hide={hidden[s.key]} animationDuration={900} />

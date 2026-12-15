@@ -1,6 +1,7 @@
 "use client"
 
 import { PieChart, Pie, ResponsiveContainer, Tooltip, Legend } from "recharts"
+import { useLanguage } from "@/lib/i18n/context"
 
 // Ordinal ramp along the pipeline, not team colours: a rejection origin is a
 // phase, not a squad. Five origins from earliest (lighter) to latest (darker):
@@ -14,6 +15,7 @@ const COLORS: Record<string, string> = {
 }
 
 function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payload: { name: string; value: number; fill?: string } }[] }) {
+    const { t } = useLanguage()
     if (active && payload && payload.length) {
         const data = payload[0].payload;
         return (
@@ -24,7 +26,7 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payl
                 </div>
                 <div className="flex items-baseline gap-1 pl-5">
                     <span className="text-lg font-bold font-mono text-foreground">{data.value}</span>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground/60">rejets</span>
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("rej.countPlural")}</span>
                 </div>
             </div>
         );
@@ -33,12 +35,13 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payl
 }
 
 export function QualityReasonsChart({ data }: { data: { name: string, value: number }[] }) {
+    const { t } = useLanguage()
     const total = data.reduce((acc, curr) => acc + curr.value, 0)
 
     if (total === 0) {
         return (
             <div className="h-[300px] w-full flex items-center justify-center border-2 border-dashed rounded-lg opacity-50">
-                Aucun rejet détecté.
+                {t("common.noRejectionsPeriod")}
             </div>
         )
     }
@@ -60,7 +63,7 @@ export function QualityReasonsChart({ data }: { data: { name: string, value: num
                         strokeWidth={2}
                     />
                     <Tooltip content={<CustomTooltip />} />
-                    <Legend height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', fontWeight: 600 }} />
+                    <Legend height={36} itemSorter={null} iconType="circle" wrapperStyle={{ fontSize: '12px', fontWeight: 600 }} />
                 </PieChart>
             </ResponsiveContainer>
         </div>

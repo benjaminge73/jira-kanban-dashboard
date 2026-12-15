@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { teamSlug } from "@/lib/teams"
+import { useLanguage } from "@/lib/i18n/context"
 
 export type TrendData = { bucket: string;[seriesKey: string]: string | number | null }
 
@@ -17,6 +18,7 @@ function TrendTooltip({ active, label, data, seriesKeys, hidden }: {
     active?: boolean; label?: string; data: TrendData[]
     seriesKeys: { key: string; color: string }[]; hidden: Record<string, boolean>
 }) {
+    const { t } = useLanguage()
     if (!active) return null
     const pt = data.find((d) => d.bucket === label)
     if (!pt) return null
@@ -37,7 +39,7 @@ function TrendTooltip({ active, label, data, seriesKeys, hidden }: {
                         </div>
                         <div className="flex items-baseline gap-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.v).toFixed(1)}</span>
-                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">d</span>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("unit.days")}</span>
                         </div>
                     </div>
                 ))}
@@ -51,6 +53,7 @@ function TrendTooltip({ active, label, data, seriesKeys, hidden }: {
 export function TrendChart({ data, teams, teamColors }: {
     data: TrendData[]; teams: string[]; teamColors: Record<string, string>
 }) {
+    const { t } = useLanguage()
     const [hidden, setHidden] = useState<Record<string, boolean>>({})
     if (!data || data.length === 0) {
         return <div className="h-full w-full flex items-center justify-center border-2 border-dashed rounded-lg opacity-50">—</div>
@@ -69,8 +72,8 @@ export function TrendChart({ data, teams, teamColors }: {
                     <LineChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
                         <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dy={12} />
-                        <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-10} unit=" d" allowDecimals={false} />
-                        <Tooltip cursor={{ stroke: "#00d4ff", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }}
+                        <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-10} unit={` ${t("unit.days")}`} allowDecimals={false} />
+                        <Tooltip cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }}
                             content={<TrendTooltip data={data} seriesKeys={seriesKeys} hidden={hidden} />} wrapperStyle={{ zIndex: 10 }} />
                         {seriesKeys.map(({ key, color }) => (
                             <Line key={key} type="monotone" dataKey={key} name={key} stroke={color}

@@ -9,6 +9,7 @@ export type TimeStatusData = {
 }
 
 import { teamSlug } from "@/lib/teams"
+import { useLanguage } from "@/lib/i18n/context"
 
 // The aggregate series is a MEDIAN (owner decision 22/07), rendered as the dashed
 // neutral line. Its key must match MEDIAN_ROW in kpi.ts and AVERAGE_KEY in teams.ts.
@@ -50,6 +51,7 @@ type SeriesKey = { key: string; color: string }
 function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSeries }: {
     active?: boolean; label?: string; cumulativeData: TimeStatusData[]; seriesKeys: SeriesKey[]; hiddenSeries: Record<string, boolean>
 }) {
+    const { t } = useLanguage()
     if (!active) return null
     const originalPoint = cumulativeData.find(d => d.status === label)
     if (!originalPoint) return null
@@ -74,7 +76,7 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
                         </div>
                         <div className="flex items-baseline gap-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.perStatus).toFixed(1)}</span>
-                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">d</span>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("unit.days")}</span>
                         </div>
                     </div>
                 ))}
@@ -88,6 +90,7 @@ export function TimeStatusChart({ data, teams, teamColors }: {
     teams: string[]
     teamColors: Record<string, string>
 }) {
+    const { t } = useLanguage()
     const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({})
 
     const seriesKeys = [
@@ -150,11 +153,11 @@ export function TimeStatusChart({ data, teams, teamColors }: {
                             axisLine={false}
                             tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }}
                             dx={-10}
-                            unit=" d"
+                            unit={` ${t("unit.days")}`}
                         />
                         <Tooltip
                             cursor={{
-                                stroke: "#00d4ff",
+                                stroke: "var(--neon-cyan)",
                                 strokeWidth: 1.5,
                                 strokeDasharray: "5 4",
                                 strokeOpacity: 0.6,

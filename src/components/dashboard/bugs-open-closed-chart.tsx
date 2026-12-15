@@ -49,7 +49,7 @@ export function BugsOpenClosedChart({ data }: { data: Point[] }) {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
                         <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dy={12} interval={tickInterval} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-6} allowDecimals={false} />
-                        <Tooltip cursor={{ stroke: "#00d4ff", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<BugsTooltip data={data} openLabel={openLabel} closedLabel={closedLabel} />} />
+                        <Tooltip cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<BugsTooltip data={data} openLabel={openLabel} closedLabel={closedLabel} />} />
                         <Area type="monotone" dataKey="opened" stroke="var(--bug-open, #d03b3b)" strokeWidth={2.5} fill="url(#bug-open)" animationDuration={900} dot={{ r: 3, strokeWidth: 2, fill: "var(--card)", stroke: "var(--bug-open, #d03b3b)" }} />
                         <Area type="monotone" dataKey="closed" stroke="var(--bug-closed, #0ca30c)" strokeWidth={2.5} fill="url(#bug-closed)" animationDuration={900} dot={{ r: 3, strokeWidth: 2, fill: "var(--card)", stroke: "var(--bug-closed, #0ca30c)" }} />
                     </AreaChart>
@@ -58,7 +58,7 @@ export function BugsOpenClosedChart({ data }: { data: Point[] }) {
             <div className="flex flex-wrap justify-center gap-6 pt-4 mt-2 border-t border-border/30">
                 <span className="flex items-center gap-2"><span className="w-4 h-0.5 rounded" style={{ background: "var(--bug-open, #d03b3b)" }} /><span className="text-[10px] font-bold uppercase tracking-wider opacity-80">{openLabel}</span></span>
                 <span className="flex items-center gap-2"><span className="w-4 h-0.5 rounded" style={{ background: "var(--bug-closed, #0ca30c)" }} /><span className="text-[10px] font-bold uppercase tracking-wider opacity-80">{closedLabel}</span></span>
-                <span className="flex items-center gap-1 text-[10px] font-mono font-bold" style={{ color: netColor }}>{positive ? "▲" : "▼"} {totClosed} / {totOpen}</span>
+                <span className="flex items-center gap-1 text-[10px] font-mono font-bold" style={{ color: netColor }}>{positive ? "▲" : "▼"} {totClosed} {closedLabel.toLowerCase()} / {totOpen} {openLabel.toLowerCase()}</span>
             </div>
         </div>
     )
