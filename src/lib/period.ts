@@ -3,7 +3,7 @@
 // a date window used by every date-based KPI (lead/cycle/FTR/epics/bugs).
 
 import {
-  startOfQuarter, endOfQuarter, subQuarters, startOfYear, endOfYear, subYears, format,
+  startOfQuarter, endOfQuarter, subQuarters, startOfYear, endOfYear, subYears, addYears, format,
 } from "date-fns"
 import {
   getActiveSprints, getPreviousSprints, getSprintsForQuarter, getSprintsForYear,
@@ -144,13 +144,20 @@ export function resolvePeriod(
   const preset = (params.period as PeriodPreset) || (params.from || params.to ? "custom" : "sprint-current")
 
   if (preset === "custom") {
-    return {
-      preset: "custom",
-      usesSprintLogic: false,
-      sprintIds: [],
-      from: params.from || iso(startOfYear(now)),
-      to: params.to || iso(now),
+    // from/to come straight from the URL of a public page: keep only real
+    // yyyy-MM-dd dates, clamped to five years back / one year ahead. Every chart
+    // loops over the window (one bucket per fortnight or week), so an absurd
+    // range like 0001-01-01 → 9999-12-31 would otherwise pin the server.
+    const lo = iso(subYears(now, 5))
+    const hi = iso(addYears(now, 1))
+    const clean = (v: string | undefined, fallback: string) => {
+      if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) return fallback
+      return v < lo ? lo : v > hi ? hi : v
     }
+    let from = clean(params.from, iso(startOfYear(now)))
+    let to = clean(params.to, iso(now))
+    if (from > to) [from, to] = [to, from]
+    return { preset: "custom", usesSprintLogic: false, sprintIds: [], from, to }
   }
 
   let sprints: SprintInfo[] = []

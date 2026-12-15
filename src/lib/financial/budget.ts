@@ -123,7 +123,8 @@ function futureBuckets(view: "week" | "month", after: string, to: string) {
   const out: { label: string; start: string; end: string }[] = []
   let cursor = addDays(parseISO(after), 1)
   const limit = parseISO(to)
-  while (cursor <= limit) {
+  // Capped: forecastTo is bounded upstream (resolvePeriod), this is a second fence.
+  while (cursor <= limit && out.length < 60) {
     const natural = view === "week" ? addDays(startOfISOWeek(cursor), 6) : endOfMonth(cursor)
     const end = natural < limit ? natural : limit
     const label = view === "week"

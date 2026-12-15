@@ -21,6 +21,10 @@ export default async function FlowPage({
     const to = typeof params.to === "string" ? params.to : undefined
     const axis = typeof params.axis === "string" ? params.axis : undefined
 
+    // The "how to read" notes describe the x-axis, which changes with the toggle.
+    const sprintAxis = axis === "sprint"
+    const trendAxisKey = sprintAxis ? "flow.trendBucketsSprint" : "flow.trendBucketsDate"
+    const fortnightAxisKey = sprintAxis ? "common.bucketsSprint" : "common.bucketsDate"
     const [meta, flow] = await Promise.all([getUiMeta(), getFlowData({ period, from, to, axis })])
 
     return (
@@ -39,24 +43,24 @@ export default async function FlowPage({
                 </ChartCard>
 
                 <ChartCard titleKey="flow.leadSeries" subtitleKey="flow.leadSeriesSub"
-                    howtoKeys={["flow.leadSeriesHow1", "flow.leadSeriesHow2"]} height={380}>
+                    howtoKeys={["flow.leadSeriesHow1", "flow.leadSeriesHow2", trendAxisKey]} height={380}>
                     <TrendChart data={flow.leadSeries} teams={meta.teams} teamColors={meta.teamColors} />
                 </ChartCard>
 
                 <ChartCard titleKey="flow.cycleSeries" subtitleKey="flow.cycleSeriesSub"
-                    howtoKeys={["flow.cycleSeriesHow1", "flow.cycleSeriesHow2"]} height={380}>
+                    howtoKeys={["flow.cycleSeriesHow1", "flow.cycleSeriesHow2", trendAxisKey]} height={380}>
                     <TrendChart data={flow.cycleSeries} teams={meta.teams} teamColors={meta.teamColors} />
                 </ChartCard>
 
                 {flow.epicLeadSeries && (
                     <ChartCard titleKey="flow.epicLeadSeries" subtitleKey="flow.epicLeadSeriesSub"
-                        howtoKeys={["flow.epicLeadSeriesHow1", "flow.epicLeadSeriesHow2"]} height={380}>
+                        howtoKeys={["flow.epicLeadSeriesHow1", "flow.epicLeadSeriesHow2", trendAxisKey]} height={380}>
                         <TrendChart data={flow.epicLeadSeries} teams={meta.teams} teamColors={meta.teamColors} />
                     </ChartCard>
                 )}
 
                 <ChartCard titleKey="flow.epicsChart" subtitleKey="flow.epicsChartSub"
-                    howtoKeys={["flow.epicsHow1", "flow.epicsHow2"]} height={420}>
+                    howtoKeys={["flow.epicsHow1", "flow.epicsHow2", fortnightAxisKey]} height={420}>
                     <EpicsCumulativeChart data={flow.epicsCumulative} teams={meta.teams} teamColors={meta.teamColors} />
                 </ChartCard>
             </div>

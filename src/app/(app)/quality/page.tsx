@@ -22,6 +22,8 @@ export default async function QualityPage({
     const to = typeof params.to === "string" ? params.to : undefined
     const axis = typeof params.axis === "string" ? params.axis : undefined
 
+    // The "how to read" notes describe the x-axis, which changes with the toggle.
+    const fortnightAxisKey = axis === "sprint" ? "common.bucketsSprint" : "common.bucketsDate"
     const [meta, quality] = await Promise.all([getUiMeta(), getQualityData({ period, from, to, axis })])
 
     return (
@@ -72,11 +74,11 @@ export default async function QualityPage({
             {/* Bugs & Defects open/closed — last on the page (owner ask 22/07), same chart shape. */}
             <div className="pt-8 border-t border-border/50 grid gap-8">
                 <ChartCard titleKey="quality.bugsOpenClosed" subtitleKey="quality.bugsOpenClosedSub"
-                    howtoKeys={["quality.bugsHow1", "quality.bugsHow2"]} height={380}>
+                    howtoKeys={["quality.bugsHow1", "quality.bugsHow2", fortnightAxisKey]} height={380}>
                     <BugsOpenClosedChart data={quality.bugs} />
                 </ChartCard>
                 <ChartCard titleKey="quality.defectsOpenClosed" subtitleKey="quality.defectsOpenClosedSub"
-                    howtoKeys={["quality.defectsHow1", "quality.defectsHow2"]} height={380}>
+                    howtoKeys={["quality.defectsHow1", "quality.defectsHow2", fortnightAxisKey]} height={380}>
                     <BugsOpenClosedChart data={quality.defects} />
                 </ChartCard>
             </div>

@@ -105,7 +105,7 @@ export function Sidebar({ teams, teamColors, teamCodes, periodLabels, dataAsOf, 
                     </p>
                 )}
 
-                <Suspense fallback={<div className="h-[72px] animate-pulse bg-white/5 rounded-md mx-1" />}>
+                <Suspense fallback={<div className="h-[108px] animate-pulse bg-white/5 rounded-md mx-1" />}>
                     <SidebarNav isCollapsed={isCollapsed} mode={mode} />
                 </Suspense>
 

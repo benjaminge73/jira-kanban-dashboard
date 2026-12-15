@@ -167,3 +167,18 @@ describe("periodSubLabels (sidebar chips)", () => {
     expect(labels.sprintPast.dates).toMatch(/^\d{2}\/\d{2} – \d{2}\/\d{2}$/)
   })
 })
+
+describe("resolvePeriod custom range from the URL", () => {
+  const now = new Date("2026-12-15T10:00:00Z")
+  const reg = new Map()
+  it("clamps absurd dates to five years back / one year ahead", () => {
+    const p = resolvePeriod({ from: "0001-01-01", to: "9999-12-31" }, reg, now)
+    expect(p.from).toBe("2021-12-15")
+    expect(p.to).toBe("2027-12-15")
+  })
+  it("ignores values that are not yyyy-MM-dd dates, and swaps a reversed range", () => {
+    expect(resolvePeriod({ from: "nope", to: "2026-06-01" }, reg, now).from).toBe("2026-01-01")
+    const p = resolvePeriod({ from: "2026-06-01", to: "2026-03-01" }, reg, now)
+    expect([p.from, p.to]).toEqual(["2026-03-01", "2026-06-01"])
+  })
+})

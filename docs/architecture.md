@@ -264,8 +264,8 @@ différent entre SSR et hydratation → **erreur d'hydratation** React.
 
 ### 4.7 La frontière — `src/lib/data-source/`
 
-Une seule source (live), exposée derrière une interface (`data-source/types.ts`). Son vrai boulot
-est en `scope.ts` :
+Deux sources (démo et live, choisies par `getMode()` dans `index.ts`), exposées derrière une seule
+interface (`data-source/types.ts`). Son vrai boulot est en `scope.ts` :
 
 ```ts
 // scope.ts:27
@@ -629,6 +629,7 @@ src/
       layout.tsx           — sidebar + main; fetches teams, period sub-labels, snapshot time
       dashboard/page.tsx   — Flow tab (getFlowData)
       quality/page.tsx     — Quality tab (getQualityData)
+      budget/page.tsx      — Budget tab, demo only (live → redirect /dashboard)
   lib/
     jira/                  — Jira Cloud client
       config.ts            — zod env (JIRA_TEAM/SPRINT/STORY_POINTS/EPIC_LINK fields, bug types,
@@ -639,10 +640,14 @@ src/
       index.ts             — buildJql, fetchSnapshot, unstable_cache wrapper (tag jira-snapshot),
                              in-memory single-flight, comments cache. Exports getJiraData().
       snapshot-codec.ts    — gzip+base64 the snapshot so it fits the 2MB Data Cache entry limit
-    data-source/           — single live source: getTickets/getTransitions/getSprints/getTeams/
-                             getTeamColors/getRejectionComments/getFetchedAt
+    data-source/           — demo/live switch (getMode): getTickets/getTransitions/getSprints/getTeams/
+                             getTeamColors/getRejectionComments/getFetchedAt/getBilledDays/getPlannedRates
       scope.ts             — ★ isInKpiScope(): drops Unknown-team + cancelled work, and the
                              transitions they orphan. One definition of scope for every KPI
+    data-since.ts          — rollingDataSince(): window start, 4 quarters back (no hardcoded date)
+    mock/                  — demo data: generator.ts (tickets/transitions/sprints/comments),
+                             financial.ts (billed days + planned rates per squad)
+    financial/             — pure budget maths: working days, monthly derivation, budget series
     freshness.ts           — formatFetchedAt(): snapshot time, formatted server-side in a fixed
                              timezone (the badge is a client component → no hydration mismatch)
     status-map.ts          — ★ canonical pipeline + real-world status aliases + rejection-origin table
