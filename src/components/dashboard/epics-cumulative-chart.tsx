@@ -32,7 +32,7 @@ function EpicsTooltip({ active, label, data, series, hidden }: {
                 ))}
                 <div className="flex items-center justify-between gap-6 border-t border-white/10 pt-1.5 mt-1">
                     <span className="text-xs font-bold">{t("common.total")}</span>
-                    <span className="text-sm font-bold font-mono text-neon-cyan">{pt.Total as number}</span>
+                    <span className="text-sm font-bold font-mono text-neon-cyan">{series.filter((s) => !hidden[s.key]).reduce((sum, s) => sum + (Number(pt[s.key]) || 0), 0)}</span>
                 </div>
             </div>
         </div>

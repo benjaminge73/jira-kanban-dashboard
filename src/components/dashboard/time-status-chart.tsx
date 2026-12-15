@@ -56,7 +56,7 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
     const originalPoint = cumulativeData.find(d => d.status === label)
     if (!originalPoint) return null
     const visible = seriesKeys
-        .map(({ key, color }) => ({ key, color, perStatus: originalPoint[`_${key}`] as number | null }))
+        .map(({ key, color }) => ({ key, color, perStatus: originalPoint[`_${key}`] as number | null, cumulated: originalPoint[key] as number | null }))
         .filter(e => !hiddenSeries[e.key] && e.perStatus !== null)
         .sort((a, b) => {
             if (a.key === AVERAGE_KEY) return 1
@@ -64,6 +64,7 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
             return (b.perStatus ?? 0) - (a.perStatus ?? 0)
         })
     if (visible.length === 0) return null
+    const isLast = cumulativeData[cumulativeData.length - 1]?.status === label
     return (
         <div className="bg-card/95 backdrop-blur-md border border-border p-4 rounded-xl shadow-2xl min-w-[200px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
             <p className="text-sm font-bold text-foreground mb-2 border-b border-border/50 pb-2">{label}</p>
@@ -77,6 +78,10 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
                         <div className="flex items-baseline gap-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.perStatus).toFixed(1)}</span>
                             <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("unit.days")}</span>
+                            {/* The plotted line is the running total: show where it stands, except on the last point (already a total). */}
+                            {!isLast && e.cumulated !== null && (
+                                <span className="ml-2 text-[10px] font-mono text-muted-foreground/70">{t("flow.cumulated")} {Number(e.cumulated).toFixed(1)}</span>
+                            )}
                         </div>
                     </div>
                 ))}
