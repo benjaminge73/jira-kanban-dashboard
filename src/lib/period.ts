@@ -111,15 +111,22 @@ export function periodSubLabels(
     })
   }
 
-  const sprintChip = (preset: string, s: SprintInfo | undefined): PeriodChip => ({
-    preset,
-    value: s ? sprintShort(s.name) : "—",
-    dates: s?.startDate && (s.completeDate || s.endDate)
-      ? `${ddmm(new Date(s.startDate))} – ${ddmm(new Date((s.completeDate || s.endDate) as string))}`
-      : "",
-  })
-  const active = getActiveSprints(registry)[0]
-  const past = getPreviousSprints(registry, now).sort(
+  // The dates are the window resolvePeriod() really applies — the union of every
+  // board's sprint — not those of one board: parallel boards can be offset by a
+  // week, and a chip showing a single board's dates would not match the charts.
+  const sprintChip = (preset: string, group: SprintInfo[], label: SprintInfo | undefined, clampToNow: boolean): PeriodChip => {
+    const dated = group.filter((s) => s.startDate && (s.completeDate || s.endDate))
+    let dates = ""
+    if (dated.length) {
+      const w = windowOfSprints(dated, now)
+      const to = clampToNow && w.to > iso(now) ? iso(now) : w.to
+      dates = `${ddmm(new Date(w.from))} – ${ddmm(new Date(to))}`
+    }
+    return { preset, value: label ? sprintShort(label.name) : "—", dates }
+  }
+  const activeAll = getActiveSprints(registry)
+  const pastAll = getPreviousSprints(registry, now)
+  const past = [...pastAll].sort(
     (a, b) => new Date(b.completeDate || b.endDate || 0).getTime() - new Date(a.completeDate || a.endDate || 0).getTime()
   )[0]
 
@@ -131,8 +138,8 @@ export function periodSubLabels(
       dates: `${ddmm(startOfYear(now))} – ${ddmm(now)}`,
       disabled: iso(startOfYear(now)) < dataSince,
     },
-    sprintCurrent: sprintChip("sprint-current", active),
-    sprintPast: sprintChip("sprint-past", past),
+    sprintCurrent: sprintChip("sprint-current", activeAll, activeAll[0], true),
+    sprintPast: sprintChip("sprint-past", pastAll, past, false),
   }
 }
 

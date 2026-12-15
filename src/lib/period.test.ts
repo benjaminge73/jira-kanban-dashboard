@@ -166,6 +166,14 @@ describe("periodSubLabels (sidebar chips)", () => {
     expect(labels.sprintCurrent.dates).toMatch(/^\d{2}\/\d{2} – \d{2}\/\d{2}$/)
     expect(labels.sprintPast.dates).toMatch(/^\d{2}\/\d{2} – \d{2}\/\d{2}$/)
   })
+
+  it("shows the same window as resolvePeriod, not one board's dates", () => {
+    const fmt = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+    for (const [chip, preset] of [[labels.sprintCurrent, "sprint-current"], [labels.sprintPast, "sprint-past"]] as const) {
+      const p = resolvePeriod({ period: preset }, reg, now)
+      expect(chip.dates).toBe(`${fmt(p.from)} – ${fmt(p.to)}`)
+    }
+  })
 })
 
 describe("resolvePeriod custom range from the URL", () => {
