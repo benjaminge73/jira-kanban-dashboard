@@ -11,7 +11,7 @@ export function QualityKpiCards({ cards }: { cards: QualityData["cards"] }) {
     const { t } = useLanguage()
     const d = t("unit.days")
     return (
-        <div className="grid gap-6 grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-6 grid-cols-2 xl:grid-cols-4">
             <TrendMetricCard titleKey="quality.ftrVolume" value={`${cards.ftrVolume}%`} currentPct={cards.ftrVolume} pastPct={cards.ftrVolumePast} higherIsBetter tooltip={t("quality.ftrTooltip")} />
             <TrendMetricCard titleKey="quality.ftrPoints" value={`${cards.ftrPoints}%`} currentPct={cards.ftrPoints} pastPct={cards.ftrPointsPast} higherIsBetter tooltip={t("quality.ftrPointsTooltip")} />
             <TrendMetricCard titleKey="quality.bugsCreated" value={String(cards.bugsCreated)} pastValue={past(cards.bugsCreatedPast)} higherIsBetter={false} tooltip={t("quality.bugsCreatedTooltip")} />

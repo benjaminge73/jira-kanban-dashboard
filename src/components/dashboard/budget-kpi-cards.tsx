@@ -10,7 +10,7 @@ export function BudgetKpiCards({ cards, past }: { cards: BudgetData["cards"]; pa
     const u = t("budget.unit")
     const sign = (n: number) => (n > 0 ? "+" : "")
     return (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             <TrendMetricCard titleKey="budget.totalBilled" value={`${cards.totalBilled} ${u}`}
                 pastValue={past ? String(past.totalBilled) : null} higherIsBetter={false} deltaUnit={u} tooltip={t("budget.totalBilledTooltip")} />
             <TrendMetricCard titleKey="budget.totalPlanned" value={`${cards.totalPlanned} ${u}`}
