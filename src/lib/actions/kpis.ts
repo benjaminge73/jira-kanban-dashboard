@@ -77,7 +77,7 @@ function bugBuckets(scope: SprintInfo[], from: string, to: string) {
   // Date mode (custom picker): the year is part of the label — "Jan" alone renders
   // identically for two different years.
   return eachMonthOfInterval({ start: new Date(from), end: new Date(to) }).map((m) => ({
-    label: format(m, "MMM yy"),
+    label: format(m, "MM/yyyy"),
     from: format(m, "yyyy-MM-dd"),
     to: format(endOfMonth(m), "yyyy-MM-dd"),
   }))
@@ -95,7 +95,7 @@ function periodSpanDays(from: string, to: string): number {
 function trendBuckets(period: ResolvedPeriod, scope: SprintInfo[], axis?: string): SprintBucket[] {
   if (periodSpanDays(period.from, period.to) > QUARTER_DAYS) {
     return eachMonthOfInterval({ start: new Date(period.from), end: new Date(period.to) }).map((m) => ({
-      label: format(m, "MMM yy"), from: format(m, "yyyy-MM-dd"), to: format(endOfMonth(m), "yyyy-MM-dd"),
+      label: format(m, "MM/yyyy"), from: format(m, "yyyy-MM-dd"), to: format(endOfMonth(m), "yyyy-MM-dd"),
     }))
   }
   return axis === "sprint" ? bucketsOfSprints(scope) : calendarBuckets(period.from, period.to)

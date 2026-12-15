@@ -7,6 +7,7 @@ import {
 import type { BudgetChartPoint } from "@/types/financial"
 import { useState, useRef, useEffect } from "react"
 import { format, parseISO } from "date-fns"
+import { fr } from "date-fns/locale"
 import { useLanguage } from "@/lib/i18n/context"
 import { teamSlug } from "@/lib/teams"
 
@@ -81,8 +82,18 @@ function WeekTick({ x, y, payload, chartData, showDates }: {
     )
 }
 
-function MonthTick({ x, y, payload }: {
-    x?: number | string; y?: number | string; payload?: { value: string }
+// Month buckets carry an English label ("Jul 2026") because it is also the join key
+// with the billed entries: translate it for display only, from the bucket's own date.
+function monthLabel(raw: string, chartData: BudgetChartPoint[], locale: string): string {
+    const start = chartData.find(p => p.period === raw)?.period_start
+    if (!start) return raw
+    try {
+        return format(parseISO(start as string), "MMM yyyy", { locale: locale === "fr" ? fr : undefined })
+    } catch { return raw }
+}
+
+function MonthTick({ x, y, payload, chartData, locale }: {
+    x?: number | string; y?: number | string; payload?: { value: string }; chartData: BudgetChartPoint[]; locale: string
 }) {
     return (
         <g transform={`translate(${x ?? 0},${y ?? 0})`}>
@@ -93,13 +104,13 @@ function MonthTick({ x, y, payload }: {
                 fontSize={12}
                 fontWeight={600}
             >
-                {payload?.value ?? ""}
+                {monthLabel(payload?.value ?? "", chartData, locale)}
             </text>
         </g>
     )
 }
 
-function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, totalLabel, unit, teamSeries }: {
+function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, totalLabel, unit, teamSeries, formatLabel }: {
     active?: boolean
     payload?: { dataKey: string; value: number }[]
     label?: string
@@ -108,6 +119,7 @@ function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, tota
     totalLabel: string
     unit: string
     teamSeries: TeamSeries[]
+    formatLabel: (raw: string) => string
 }) {
     if (!active || !payload || payload.length === 0) return null
 
@@ -131,7 +143,7 @@ function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, tota
 
     return (
         <div className="bg-card/95 backdrop-blur-md border border-border p-3 rounded-lg shadow-2xl min-w-[200px] text-xs">
-            <p className="text-xs font-bold text-foreground mb-2 border-b border-border/50 pb-1.5">{label}</p>
+            <p className="text-xs font-bold text-foreground mb-2 border-b border-border/50 pb-1.5">{formatLabel(label ?? "")}</p>
             <div className="space-y-1.5">
                 {teamOrder.filter(b => grouped[b]).map((team) => {
                     const g = grouped[team]
@@ -237,7 +249,7 @@ export function BudgetChart({ data, view, teams, teamColors }: {
     teams: string[]
     teamColors: Record<string, string>
 }) {
-    const { t } = useLanguage()
+    const { t, locale } = useLanguage()
     const billedLabel = t("budget.billed")
     const plannedLabel = t("budget.planned")
     const yAxisLabel = t("budget.yAxisLabel")
@@ -289,7 +301,7 @@ export function BudgetChart({ data, view, teams, teamColors }: {
                             interval={data.length > 20 ? "preserveStartEnd" : 0}
                             tick={isWeekView
                                 ? (props: TickProps) => <WeekTick {...props} chartData={data} showDates={showDates} />
-                                : (props: TickProps) => <MonthTick {...props} />
+                                : (props: TickProps) => <MonthTick {...props} chartData={data} locale={locale} />
                             }
                         />
                         <YAxis
@@ -297,6 +309,7 @@ export function BudgetChart({ data, view, teams, teamColors }: {
                             axisLine={false}
                             tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }}
                             dx={-10}
+                            width={72}
                             label={{
                                 value: yAxisLabel,
                                 angle: -90,
@@ -305,7 +318,7 @@ export function BudgetChart({ data, view, teams, teamColors }: {
                                 offset: 15
                             }}
                         />
-                        <Tooltip content={<CustomTooltip billedLabel={billedLabel} plannedLabel={plannedLabel} totalLabel={t("budget.total")} unit={t("budget.unit")} teamSeries={teamSeries} />} />
+                        <Tooltip content={<CustomTooltip billedLabel={billedLabel} plannedLabel={plannedLabel} totalLabel={t("budget.total")} unit={t("budget.unit")} teamSeries={teamSeries} formatLabel={(raw) => view === "month" ? monthLabel(raw, data, locale) : raw} />} wrapperStyle={{ zIndex: 10 }} />
 
                         {teamSeries.map((team) => (
                             <Line
