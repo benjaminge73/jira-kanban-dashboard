@@ -4,6 +4,7 @@ import { useState } from "react"
 import { AreaChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { teamSlug, teamCode } from "@/lib/teams"
 import { useLanguage } from "@/lib/i18n/context"
+import { useNarrow } from "@/lib/use-narrow"
 
 type Bucket = { sprint: string; [team: string]: number | string }
 
@@ -21,16 +22,16 @@ function EpicsTooltip({ active, label, data, series, hidden }: {
     const pt = data.find((d) => d.sprint === label)
     if (!pt) return null
     return (
-        <div className="bg-card/95 backdrop-blur-md border p-4 rounded-xl shadow-2xl min-w-[190px]" style={{ borderColor: "rgba(0,212,255,0.18)" }}>
+        <div className="bg-card/95 backdrop-blur-md border p-3 md:p-4 rounded-xl shadow-2xl min-w-[150px] md:min-w-[190px]" style={{ borderColor: "rgba(0,212,255,0.18)" }}>
             <p className="text-sm font-bold mb-2 pb-2 border-b border-border/50">{label}</p>
             <div className="space-y-1.5">
                 {series.filter((s) => !hidden[s.key]).map((s) => (
-                    <div key={s.key} className="flex items-center justify-between gap-6">
+                    <div key={s.key} className="flex items-center justify-between gap-3 md:gap-6">
                         <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: s.color }} /><span className="text-xs font-semibold text-muted-foreground">{teamCode(s.key)}</span></div>
                         <span className="text-sm font-bold font-mono">{pt[s.key] as number}</span>
                     </div>
                 ))}
-                <div className="flex items-center justify-between gap-6 border-t border-white/10 pt-1.5 mt-1">
+                <div className="flex items-center justify-between gap-3 md:gap-6 border-t border-white/10 pt-1.5 mt-1">
                     <span className="text-xs font-bold">{t("common.total")}</span>
                     <span className="text-sm font-bold font-mono text-neon-cyan">{series.filter((s) => !hidden[s.key]).reduce((sum, s) => sum + (Number(pt[s.key]) || 0), 0)}</span>
                 </div>
@@ -45,6 +46,7 @@ export function EpicsCumulativeChart({ data, teams, teamColors }: {
     teamColors: Record<string, string>
 }) {
     const [hidden, setHidden] = useState<Record<string, boolean>>({})
+    const narrow = useNarrow()
     if (!data || data.length === 0) {
         return <div className="h-full w-full flex items-center justify-center border-2 border-dashed rounded-lg opacity-50">—</div>
     }
@@ -88,7 +90,7 @@ export function EpicsCumulativeChart({ data, teams, teamColors }: {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
                         <XAxis dataKey="sprint" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dy={12} interval={tickInterval} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-6} allowDecimals={false} />
-                        <Tooltip cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<EpicsTooltip data={data} series={series} hidden={hidden} />} />
+                        <Tooltip position={narrow ? { x: 0 } : undefined} cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }} content={<EpicsTooltip data={data} series={series} hidden={hidden} />} />
                         {series.map((s) => (
                             <Area key={s.key} type="monotone" dataKey={s.key} stackId="epics" stroke="none"
                                 fill={`url(#epgrad-${teamSlug(s.key)})`} hide={hidden[s.key]} animationDuration={900} />

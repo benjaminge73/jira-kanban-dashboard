@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useRef, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { useLanguage } from "@/lib/i18n/context"
 import type { TranslationKey } from "@/lib/i18n/translations"
 
@@ -44,7 +44,10 @@ export function TrendMetricCard({
     // The 💡 bubble is centred on its icon: on the first/last card of a row it would
     // spill out of the window (clipped text). On hover, measure it and slide it back in.
     const tipRef = useRef<HTMLDivElement>(null)
+    const bulbRef = useRef<HTMLDivElement>(null)
     const [tipShift, setTipShift] = useState(0)
+    // A finger has no hover: a tap opens the bubble, a tap anywhere else closes it.
+    const [tipOpen, setTipOpen] = useState(false)
     const fitTip = () => {
         const el = tipRef.current
         if (!el) return
@@ -55,6 +58,18 @@ export function TrendMetricCard({
         else if (base.left < margin) setTipShift(margin - base.left)
         else setTipShift(0)
     }
+
+    useEffect(() => {
+        if (!tipOpen) return
+        fitTip()
+        const close = (e: PointerEvent) => {
+            if (!bulbRef.current?.contains(e.target as Node)) setTipOpen(false)
+        }
+        document.addEventListener("pointerdown", close)
+        return () => document.removeEventListener("pointerdown", close)
+        // fitTip only reads refs and the shift it re-derives: re-running on tipOpen is enough.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tipOpen])
 
     let trendLabel: string | null = null
     let trendIsGood: boolean | null = null
@@ -108,9 +123,10 @@ export function TrendMetricCard({
                 <div className="flex items-center gap-2">
                     <h3 className="tracking-tight text-sm font-medium text-muted-foreground">{resolvedTitle}</h3>
                     {tooltip && (
-                        <div className="group relative flex items-center cursor-help" onMouseEnter={fitTip}>
-                            <span className="text-muted-foreground hover:text-foreground transition-colors text-xs">💡</span>
-                            <div ref={tipRef} style={{ transform: `translateX(calc(-50% + ${tipShift}px))` }} className="absolute bottom-full left-1/2 mb-2 hidden w-64 p-3 bg-popover text-popover-foreground text-xs rounded-md shadow-md border group-hover:block z-50">
+                        <div ref={bulbRef} className="group relative flex items-center cursor-help" onMouseEnter={fitTip}>
+                            <button type="button" aria-expanded={tipOpen} onClick={() => setTipOpen((o) => !o)}
+                                className="text-muted-foreground hover:text-foreground transition-colors text-xs">💡</button>
+                            <div ref={tipRef} style={{ transform: `translateX(calc(-50% + ${tipShift}px))` }} className={`absolute bottom-full left-1/2 mb-2 w-64 p-3 bg-popover text-popover-foreground text-xs rounded-md shadow-md border group-hover:block z-50 ${tipOpen ? "block" : "hidden"}`}>
                                 {tooltip}
                             </div>
                         </div>

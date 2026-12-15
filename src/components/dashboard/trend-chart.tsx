@@ -4,6 +4,7 @@ import { useState } from "react"
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { teamSlug } from "@/lib/teams"
 import { useLanguage } from "@/lib/i18n/context"
+import { useNarrow } from "@/lib/use-narrow"
 
 export type TrendData = { bucket: string;[seriesKey: string]: string | number | null }
 
@@ -28,11 +29,11 @@ function TrendTooltip({ active, label, data, seriesKeys, hidden }: {
         .sort((a, b) => (a.key === MEDIAN_KEY ? 1 : b.key === MEDIAN_KEY ? -1 : (b.v ?? 0) - (a.v ?? 0)))
     if (!visible.length) return null
     return (
-        <div className="bg-card/95 backdrop-blur-md border border-border p-4 rounded-xl shadow-2xl min-w-[190px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
+        <div className="bg-card/95 backdrop-blur-md border border-border p-3 md:p-4 rounded-xl shadow-2xl min-w-[150px] md:min-w-[190px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
             <p className="text-sm font-bold text-foreground mb-2 border-b border-border/50 pb-2">{label}</p>
             <div className="space-y-1.5">
                 {visible.map((e) => (
-                    <div key={e.key} className="flex items-center justify-between gap-6">
+                    <div key={e.key} className="flex items-center justify-between gap-3 md:gap-6">
                         <div className="flex items-center gap-2.5">
                             <div className="w-3 h-3 rounded-full border border-white/20" style={{ backgroundColor: e.color }} />
                             <span className="text-xs font-semibold text-muted-foreground">{e.key === MEDIAN_KEY ? t("common.median") : e.key}</span>
@@ -55,6 +56,7 @@ export function TrendChart({ data, teams, teamColors }: {
 }) {
     const { t } = useLanguage()
     const [hidden, setHidden] = useState<Record<string, boolean>>({})
+    const narrow = useNarrow()
     if (!data || data.length === 0) {
         return <div className="h-full w-full flex items-center justify-center border-2 border-dashed rounded-lg opacity-50">—</div>
     }
@@ -73,7 +75,7 @@ export function TrendChart({ data, teams, teamColors }: {
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
                         <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dy={12} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }} dx={-10} unit={` ${t("unit.days")}`} allowDecimals={false} />
-                        <Tooltip cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }}
+                        <Tooltip position={narrow ? { x: 0 } : undefined} cursor={{ stroke: "var(--neon-cyan)", strokeWidth: 1.5, strokeDasharray: "5 4", strokeOpacity: 0.6 }}
                             content={<TrendTooltip data={data} seriesKeys={seriesKeys} hidden={hidden} />} wrapperStyle={{ zIndex: 10 }} />
                         {seriesKeys.map(({ key, color }) => (
                             <Line key={key} type="monotone" dataKey={key} name={key} stroke={color}

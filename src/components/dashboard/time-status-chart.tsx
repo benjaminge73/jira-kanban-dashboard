@@ -10,6 +10,7 @@ export type TimeStatusData = {
 
 import { teamSlug } from "@/lib/teams"
 import { useLanguage } from "@/lib/i18n/context"
+import { useNarrow } from "@/lib/use-narrow"
 
 // The aggregate series is a MEDIAN (owner decision 22/07), rendered as the dashed
 // neutral line. Its key must match MEDIAN_ROW in kpi.ts and AVERAGE_KEY in teams.ts.
@@ -66,21 +67,21 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
     if (visible.length === 0) return null
     const isLast = cumulativeData[cumulativeData.length - 1]?.status === label
     return (
-        <div className="bg-card/95 backdrop-blur-md border border-border p-4 rounded-xl shadow-2xl min-w-[200px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
+        <div className="bg-card/95 backdrop-blur-md border border-border p-3 md:p-4 rounded-xl shadow-2xl min-w-[150px] md:min-w-[200px]" style={{ borderColor: "rgba(0,212,255,0.15)" }}>
             <p className="text-sm font-bold text-foreground mb-2 border-b border-border/50 pb-2">{label}</p>
             <div className="space-y-1.5">
                 {visible.map(e => (
-                    <div key={e.key} className="flex items-center justify-between gap-6">
+                    <div key={e.key} className="flex items-center justify-between gap-3 md:gap-6">
                         <div className="flex items-center gap-2.5">
                             <div className="w-3 h-3 rounded-full border border-white/20 shadow-sm" style={{ backgroundColor: e.color }} />
                             <span className="text-xs font-semibold text-muted-foreground">{e.key === AVERAGE_KEY ? t("common.median") : e.key}</span>
                         </div>
-                        <div className="flex items-baseline gap-0.5">
+                        <div className="flex flex-wrap items-baseline justify-end gap-x-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.perStatus).toFixed(1)}</span>
                             <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("unit.days")}</span>
                             {/* The plotted line is the running total: show where it stands, except on the last point (already a total). */}
                             {!isLast && e.cumulated !== null && (
-                                <span className="ml-2 text-[10px] font-mono text-muted-foreground/70">{t("flow.cumulated")} {Number(e.cumulated).toFixed(1)}</span>
+                                <span className="w-full text-right md:w-auto md:ml-2 text-[10px] font-mono text-muted-foreground/70">{t("flow.cumulated")} {Number(e.cumulated).toFixed(1)}</span>
                             )}
                         </div>
                     </div>
@@ -97,6 +98,7 @@ export function TimeStatusChart({ data, teams, teamColors }: {
 }) {
     const { t } = useLanguage()
     const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({})
+    const narrow = useNarrow()
 
     const seriesKeys = [
         ...teams.map(team => ({ key: team, color: teamCssColor(team, teamColors) })),
@@ -161,6 +163,7 @@ export function TimeStatusChart({ data, teams, teamColors }: {
                             unit={` ${t("unit.days")}`}
                         />
                         <Tooltip
+                            position={narrow ? { x: 0 } : undefined}
                             cursor={{
                                 stroke: "var(--neon-cyan)",
                                 strokeWidth: 1.5,
