@@ -50,7 +50,7 @@ export default async function BudgetPage({
                         </span>
                     </div>
 
-                    <div className="flex items-center justify-between mt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
                         <Suspense fallback={<div className="h-8 w-32 animate-pulse bg-muted rounded-lg" />}>
                             <BudgetGroupingSelector currentGrouping={view} />
                         </Suspense>
@@ -76,7 +76,7 @@ export default async function BudgetPage({
 
                 <div className="w-full p-6">
                     {budget.chart.length > 0 ? (
-                        <div className="h-[450px]">
+                        <div className="md:h-[450px]">
                             <BudgetChart data={budget.chart} view={view} teams={meta.teams} teamColors={meta.teamColors} />
                         </div>
                     ) : (

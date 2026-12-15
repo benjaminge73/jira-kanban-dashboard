@@ -69,9 +69,17 @@ export function Sidebar({ teams, teamColors, teamCodes, periodLabels, dataAsOf, 
     const [isCollapsed, setIsCollapsed] = useState(false)
     const { locale, setLocale, t } = useLanguage()
 
+    // A 288px sidebar leaves ~90px of content on a phone: start collapsed under
+    // the md breakpoint (post-mount, like the theme flag, to keep SSR and the first
+    // client paint identical). Expanded on mobile it overlays the page instead of pushing it.
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (window.matchMedia("(max-width: 767px)").matches) setIsCollapsed(true)
+    }, [])
+
     return (
         <aside
-            className={`flex h-screen flex-col py-4 font-sans bg-card border-r border-border transition-all duration-300 ${isCollapsed ? "w-16 px-1" : "w-72 px-4"}`}
+            className={`flex h-screen flex-col py-4 font-sans bg-card border-r border-border transition-all duration-300 ${isCollapsed ? "w-16 px-1" : "w-72 px-4 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40"}`}
             style={{ boxShadow: "4px 0 24px rgba(0,0,0,0.4), 1px 0 0 rgba(0,212,255,0.06)" }}
         >
             {/* Header */}

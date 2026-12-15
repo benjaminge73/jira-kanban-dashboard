@@ -39,7 +39,8 @@ export function ChartCard({
                     </details>
                 )}
             </div>
-            <div className="w-full p-6 box-border" style={{ height }}>{children}</div>
+            {/* Fixed height from md up; on a phone it grows with the legend (see the chart components). */}
+            <div className="w-full p-6 box-border md:h-[var(--chart-h)]" style={{ "--chart-h": `${height}px` } as React.CSSProperties}>{children}</div>
         </div>
     )
 }

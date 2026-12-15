@@ -279,13 +279,15 @@ export function BudgetChart({ data, view, teams, teamColors }: {
         return () => ro.disconnect()
     }, [])
 
+    const narrow = chartWidth < 500
     const isWeekView = view === "week"
     // ~55px per tick needed to show dates comfortably
     const showDates = isWeekView && data.length > 0 && (chartWidth / data.length) >= 55
 
     return (
-        <div className="flex flex-col w-full h-full" ref={containerRef}>
-            <div className="flex-1 min-h-0">
+        <div className="flex flex-col w-full md:h-full" ref={containerRef}>
+            {/* Phone: the 12-entry legend wraps to ~600px and used to squeeze the chart to 0px. */}
+            <div className="h-[320px] shrink-0 md:h-auto md:flex-1 md:min-h-0">
                 <ResponsiveContainer width="100%" height="100%">
                     <LineChart
                         data={data}
@@ -298,7 +300,7 @@ export function BudgetChart({ data, view, teams, teamColors }: {
                             axisLine={false}
                             height={isWeekView ? (showDates ? 55 : 38) : 38}
                             // A long window (a year of weeks) would stack the labels: let Recharts thin them out.
-                            interval={data.length > 20 ? "preserveStartEnd" : 0}
+                            interval={data.length > 20 || chartWidth / data.length < 40 ? "preserveStartEnd" : 0}
                             tick={isWeekView
                                 ? (props: TickProps) => <WeekTick {...props} chartData={data} showDates={showDates} />
                                 : (props: TickProps) => <MonthTick {...props} chartData={data} locale={locale} />
@@ -309,8 +311,8 @@ export function BudgetChart({ data, view, teams, teamColors }: {
                             axisLine={false}
                             tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }}
                             dx={-10}
-                            width={72}
-                            label={{
+                            width={narrow ? 44 : 72}
+                            label={narrow ? undefined : {
                                 value: yAxisLabel,
                                 angle: -90,
                                 position: "insideLeft",

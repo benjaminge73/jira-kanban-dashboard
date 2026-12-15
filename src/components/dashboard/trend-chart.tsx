@@ -66,8 +66,8 @@ export function TrendChart({ data, teams, teamColors }: {
     const toggle = (k: string) => setHidden((p) => ({ ...p, [k]: !p[k] }))
 
     return (
-        <div className="flex flex-col w-full h-full">
-            <div className="flex-1 min-h-0">
+        <div className="flex flex-col w-full md:h-full">
+            <div className="h-[280px] shrink-0 md:h-auto md:flex-1 md:min-h-0">
                 <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.2} />
