@@ -107,6 +107,8 @@ export const DEMO_AUTHORS = [
 
 // Demo workflow: real-looking Jira status names, all known to status-map.ts.
 const S = {
+  backlog: "Backlog",
+  analyse: "Analysing",
   todo: "To Do",
   dev: "In Progress",
   blocked: "Blocked",
@@ -139,7 +141,18 @@ function walk(r: Rand, start: number, p: Profile, kind: "story" | "bug"): { to: 
     go(S.canceled, between(r, 2, 30))
     return steps
   }
-  go(S.dev, kind === "bug" ? between(r, 0.5, 6) : between(r, 2, 25))
+  // Upstream wait, split like on a real board: Backlog, an optional analysis
+  // (stories only), then To Do until a developer picks it up. It is what the
+  // Backlog / Analyse / To Do columns of "Temps passé par statut" show.
+  if (kind === "bug") {
+    go(S.todo, between(r, 0.3, 3))
+  } else if (r() < 0.45) {
+    go(S.analyse, between(r, 1, 10))
+    go(S.todo, between(r, 0.5, 3))
+  } else {
+    go(S.todo, between(r, 1, 12))
+  }
+  go(S.dev, kind === "bug" ? between(r, 0.2, 3) : between(r, 1, 10))
 
   for (let loop = 0; loop < 4; loop++) {
     if (r() < 0.12) {
@@ -264,7 +277,7 @@ export function generateDemoSnapshot(now: Date = new Date()): DemoSnapshot {
   let trId = 1
   for (const [di, { ticket, steps }] of drafts.entries()) {
     const r = rng(0xbeef + di * 31)
-    let status: string = S.todo
+    let status: string = S.backlog
     let doneAt: number | null = null
     for (const step of steps) {
       if (step.at > nowMs) break
@@ -319,7 +332,7 @@ function base(
     is_defect: type === "Defect",
     is_epic: type === "Epic",
     summary,
-    status: S.todo,
+    status: S.backlog,
     status_category: "todo",
     created_date: iso(created),
     resolution_date: null,

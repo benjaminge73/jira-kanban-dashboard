@@ -45,7 +45,7 @@ describe("generateDemoSnapshot", () => {
     for (const tr of snap.transitions) byKey.set(tr.issue_key, [...(byKey.get(tr.issue_key) ?? []), tr])
     for (const t of snap.tickets) {
       const trs = byKey.get(t.issue_key) ?? []
-      let status = "To Do"
+      let status = "Backlog"
       for (const tr of trs) {
         expect(tr.from_status).toBe(status)
         status = tr.to_status
