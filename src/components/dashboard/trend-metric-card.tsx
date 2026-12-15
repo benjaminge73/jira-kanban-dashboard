@@ -1,6 +1,6 @@
 "use client"
 
-import React from "react"
+import React, { useRef, useState } from "react"
 import { useLanguage } from "@/lib/i18n/context"
 import type { TranslationKey } from "@/lib/i18n/translations"
 
@@ -40,6 +40,21 @@ export function TrendMetricCard({
     deltaUnit?: string,
 }) {
     const { t } = useLanguage()
+
+    // The 💡 bubble is centred on its icon: on the first/last card of a row it would
+    // spill out of the window (clipped text). On hover, measure it and slide it back in.
+    const tipRef = useRef<HTMLDivElement>(null)
+    const [tipShift, setTipShift] = useState(0)
+    const fitTip = () => {
+        const el = tipRef.current
+        if (!el) return
+        const r = el.getBoundingClientRect()
+        const base = { left: r.left - tipShift, right: r.right - tipShift }
+        const margin = 8
+        if (base.right > window.innerWidth - margin) setTipShift(window.innerWidth - margin - base.right)
+        else if (base.left < margin) setTipShift(margin - base.left)
+        else setTipShift(0)
+    }
 
     let trendLabel: string | null = null
     let trendIsGood: boolean | null = null
@@ -89,21 +104,21 @@ export function TrendMetricCard({
 
     return (
         <div className={`rounded-xl border shadow-sm bg-card ${borderClass}`}>
-            <div className="p-6 flex flex-row items-center justify-between space-y-0 pb-2">
+            <div className="p-4 md:p-6 flex flex-row items-center justify-between space-y-0 pb-2">
                 <div className="flex items-center gap-2">
                     <h3 className="tracking-tight text-sm font-medium text-muted-foreground">{resolvedTitle}</h3>
                     {tooltip && (
-                        <div className="group relative flex items-center cursor-help">
+                        <div className="group relative flex items-center cursor-help" onMouseEnter={fitTip}>
                             <span className="text-muted-foreground hover:text-foreground transition-colors text-xs">💡</span>
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden w-64 p-3 bg-popover text-popover-foreground text-xs rounded-md shadow-md border group-hover:block z-50">
+                            <div ref={tipRef} style={{ transform: `translateX(calc(-50% + ${tipShift}px))` }} className="absolute bottom-full left-1/2 mb-2 hidden w-64 p-3 bg-popover text-popover-foreground text-xs rounded-md shadow-md border group-hover:block z-50">
                                 {tooltip}
                             </div>
                         </div>
                     )}
                 </div>
             </div>
-            <div className="p-6 pt-0 space-y-1">
-                <div className="text-3xl font-bold font-mono tracking-tighter flex items-end gap-2 text-foreground">
+            <div className="p-4 md:p-6 pt-0 space-y-1">
+                <div className="text-2xl md:text-3xl font-bold font-mono tracking-tighter flex items-end gap-2 text-foreground">
                     {value}
                 </div>
                 {subtitle && <p className="text-xs text-muted-foreground font-medium">{subtitle}</p>}
