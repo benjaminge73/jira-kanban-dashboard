@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache"
 import { NextResponse, type NextRequest } from "next/server"
+import { safeEqual } from "@/lib/auth"
 import { getMode } from "@/lib/data-source"
 import { JIRA_SNAPSHOT_TAG, getJiraData } from "@/lib/jira"
 
@@ -7,16 +8,19 @@ import { JIRA_SNAPSHOT_TAG, getJiraData } from "@/lib/jira"
 // Vercel automatically sends `Authorization: Bearer <CRON_SECRET>` when the
 // CRON_SECRET env var is set.
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  if (secret) {
-    const auth = req.headers.get("authorization")
-    if (auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 })
-    }
-  }
-
   // Demo mode has nothing to refresh: the data is generated in memory.
   if (getMode() === "demo") return NextResponse.json({ ok: true, mode: "demo" })
+
+  // Live: this route triggers a ~20s full Jira fetch, so it is never public.
+  // No CRON_SECRET in production → closed (anyone could hammer Jira otherwise).
+  const secret = process.env.CRON_SECRET
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "CRON_SECRET is required in live mode" }, { status: 503 })
+    }
+  } else if (!safeEqual(req.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 })
+  }
 
   revalidateTag(JIRA_SNAPSHOT_TAG, "max")
   try {

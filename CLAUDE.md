@@ -57,8 +57,9 @@ gateway** (`https://api.atlassian.com/ex/jira/<cloudId>`): scoped tokens are not
 URL (`https://<site>.atlassian.net`) — Jira then answers
 `/search/jql` **anonymously with `200 {"issues":[]}`** instead of 401. Consequence: `JIRA_BASE_URL` is
 not browsable, so the ticket links need their own optional **`JIRA_SITE_URL`** (`https://<org>.atlassian.net`)
-— unset → no link, no crash. Auth: `APP_PASSWORD` (shared login password — if unset the app
-is open, useful for local dev), `CRON_SECRET` (guards the refresh cron). Field IDs default to common
+— unset → no link, no crash. Auth: `APP_PASSWORD` (shared login password — unset → open in demo mode and in
+local dev, but a **production server in live mode refuses every page with 503**: fail closed),
+`CRON_SECRET` (guards the refresh cron; same fail-closed rule in live production). Field IDs default to common
 Jira Cloud values (Team `customfield_10001`, Sprint `customfield_10020`, Story Points
 `customfield_10034`, Epic Link `customfield_10014`); override via `JIRA_*` env. `JIRA_TEAMS` (optional)
 is the squad allow-list. See `.env.example` and the connection guide `docs/connexion-jira.md`.
