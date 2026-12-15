@@ -72,7 +72,7 @@ function TimeStatusTooltip({ active, label, cumulativeData, seriesKeys, hiddenSe
                     <div key={e.key} className="flex items-center justify-between gap-6">
                         <div className="flex items-center gap-2.5">
                             <div className="w-3 h-3 rounded-full border border-white/20 shadow-sm" style={{ backgroundColor: e.color }} />
-                            <span className="text-xs font-semibold text-muted-foreground">{e.key}</span>
+                            <span className="text-xs font-semibold text-muted-foreground">{e.key === AVERAGE_KEY ? t("common.median") : e.key}</span>
                         </div>
                         <div className="flex items-baseline gap-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.perStatus).toFixed(1)}</span>
@@ -124,7 +124,7 @@ export function TimeStatusChart({ data, teams, teamColors }: {
                             className="text-xs font-bold tracking-wider uppercase opacity-80"
                             style={{ color: isHidden ? "var(--muted-foreground)" : "var(--foreground)" }}
                         >
-                            {key}
+                            {key === AVERAGE_KEY ? t("common.median") : key}
                         </span>
                     </div>
                 )

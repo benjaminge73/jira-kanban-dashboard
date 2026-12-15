@@ -35,7 +35,7 @@ function TrendTooltip({ active, label, data, seriesKeys, hidden }: {
                     <div key={e.key} className="flex items-center justify-between gap-6">
                         <div className="flex items-center gap-2.5">
                             <div className="w-3 h-3 rounded-full border border-white/20" style={{ backgroundColor: e.color }} />
-                            <span className="text-xs font-semibold text-muted-foreground">{e.key}</span>
+                            <span className="text-xs font-semibold text-muted-foreground">{e.key === MEDIAN_KEY ? t("common.median") : e.key}</span>
                         </div>
                         <div className="flex items-baseline gap-0.5">
                             <span className="text-sm font-bold font-mono text-foreground">{Number(e.v).toFixed(1)}</span>
@@ -94,7 +94,7 @@ export function TrendChart({ data, teams, teamColors }: {
                             <div className="w-3.5 h-3.5 rounded-full border border-white/20 flex items-center justify-center" style={{ backgroundColor: isHidden ? "transparent" : color, borderColor: color }}>
                                 {!isHidden && <div className="w-1.5 h-1.5 rounded-full bg-white/30" />}
                             </div>
-                            <span className="text-xs font-bold tracking-wider uppercase opacity-80" style={{ color: isHidden ? "var(--muted-foreground)" : "var(--foreground)" }}>{key}</span>
+                            <span className="text-xs font-bold tracking-wider uppercase opacity-80" style={{ color: isHidden ? "var(--muted-foreground)" : "var(--foreground)" }}>{key === MEDIAN_KEY ? t("common.median") : key}</span>
                         </div>
                     )
                 })}
