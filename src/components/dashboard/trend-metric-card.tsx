@@ -67,7 +67,8 @@ export function TrendMetricCard({
             trendIsGood = higherIsBetter ? delta > 0 : delta < 0
             const sign = delta > 0 ? "+" : "-"
             const abs = Math.abs(delta).toFixed(wholeNumbers ? 0 : 1)
-            const formattedDelta = currentPct !== undefined ? `${abs}%` : deltaUnit ? `${abs} ${deltaUnit}` : abs
+            // A gap between two percentages is in points, not in "%" (68.6% → 64.8% is −3.8 pts).
+            const formattedDelta = currentPct !== undefined ? `${abs} ${t("unit.pts")}` : deltaUnit ? `${abs} ${deltaUnit}` : abs
             trendLabel = `${sign}${formattedDelta} ${t("trend.vsPrev")}`
         } else {
             trendLabel = t("trend.stable")
