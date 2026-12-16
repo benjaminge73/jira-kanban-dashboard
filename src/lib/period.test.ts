@@ -59,9 +59,9 @@ describe("resolvePeriod", () => {
     expect(p.sprintIds).toEqual([1])
   })
 
-  it("defaults to sprint-current when nothing is provided", () => {
+  it("defaults to the current quarter when nothing is provided", () => {
     const p = resolvePeriod({}, reg, now)
-    expect(p.preset).toBe("sprint-current")
+    expect(p.preset).toBe("quarter:2026-3")
   })
 
   // An in-progress period must not claim a window that runs into the future:

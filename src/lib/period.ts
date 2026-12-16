@@ -22,6 +22,11 @@ export function parseQuarterPreset(preset: string | undefined): { year: number; 
   return m ? { year: Number(m[1]), quarter: Number(m[2]) } : null
 }
 
+/** Selection applied when the URL carries none: the current quarter's chip. */
+export function defaultPreset(now: Date = new Date()): QuarterPreset {
+  return `quarter:${now.getFullYear()}-${Math.floor(now.getMonth() / 3) + 1}`
+}
+
 export interface ResolvedPeriod {
   preset: PeriodPreset
   /** true for sprint/quarter/year presets, false for the custom date picker. */
@@ -148,7 +153,7 @@ export function resolvePeriod(
   registry: Map<number, SprintInfo>,
   now: Date = new Date()
 ): ResolvedPeriod {
-  const preset = (params.period as PeriodPreset) || (params.from || params.to ? "custom" : "sprint-current")
+  const preset = (params.period as PeriodPreset) || (params.from || params.to ? "custom" : defaultPreset(now))
 
   if (preset === "custom") {
     // from/to come straight from the URL of a public page: keep only real
