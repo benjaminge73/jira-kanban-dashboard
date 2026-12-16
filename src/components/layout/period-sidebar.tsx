@@ -57,7 +57,7 @@ export function PeriodSidebar({ labels }: { labels: PeriodLabels }) {
     const searchParams = useSearchParams()
     const { t, locale } = useLanguage()
 
-    const activePeriod = searchParams.get("period") || "sprint-current"
+    const activePeriod = searchParams.get("period") || labels.quarters[0].preset
     const isCustom = activePeriod === "custom"
 
     const [displayMonth, setDisplayMonth] = React.useState<Date>(() => startOfMonth(new Date()))
