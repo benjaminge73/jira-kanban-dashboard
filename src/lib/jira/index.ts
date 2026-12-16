@@ -1,25 +1,24 @@
 /**
  * Jira data orchestration: search issues, fetch complete status changelogs,
- * map everything to the internal model, and cache the snapshot in memory.
- *
- * Pages render with revalidate=0, so this module-level TTL cache (stored on
- * globalThis to survive dev HMR) is what protects the Jira instance from
- * being hit on every request.
+ * map everything to the internal model, build the sprint registry, and cache
+ * the snapshot in the Next.js Data Cache (durable on Vercel, tag-invalidated by
+ * the daily cron). A per-process single-flight guard avoids duplicate fetches
+ * within one request burst.
  */
 
+import { unstable_cache } from "next/cache"
 import type { KanbanTicket, StatusTransition } from "../../types/kanban"
 import { bulkFetchStatusChangelogs, fetchIssueComments, searchAllIssues } from "./client"
 import { getJiraConfig } from "./config"
 import { adfToPlainText, mapChangelogToTransitions, mapIssueToTicket } from "./mapping"
+import { decodeSnapshot, encodeSnapshot, type JiraSnapshot } from "./snapshot-codec"
+import { buildSprintRegistry } from "../sprints"
 
-export interface JiraSnapshot {
-  tickets: KanbanTicket[]
-  transitions: StatusTransition[]
-  fetchedAt: number
-}
+export const JIRA_SNAPSHOT_TAG = "jira-snapshot"
+
+export type { JiraSnapshot }
 
 interface JiraCache {
-  snapshot: JiraSnapshot | null
   inflight: Promise<JiraSnapshot> | null
   comments: Map<string, { fetchedAt: number; comments: { author: string; created: string; body: string }[] }>
 }
@@ -28,16 +27,17 @@ const globalCache = globalThis as typeof globalThis & { __jiraCache?: JiraCache 
 
 function cache(): JiraCache {
   if (!globalCache.__jiraCache) {
-    globalCache.__jiraCache = { snapshot: null, inflight: null, comments: new Map() }
+    globalCache.__jiraCache = { inflight: null, comments: new Map() }
   }
   return globalCache.__jiraCache
 }
 
 function buildJql(): string {
   const cfg = getJiraConfig()
-  let jql = `project = "${cfg.projectKey}"`
-  if (cfg.extraJql) jql += ` AND (${cfg.extraJql})`
-  return `${jql} ORDER BY created ASC`
+  const filter =
+    cfg.extraJql ??
+    `issuetype in (Story, Task, Bug, Defect, Epic) AND (created >= "${cfg.dataSince}" OR resolved >= "${cfg.dataSince}")`
+  return `project = "${cfg.projectKey}" AND (${filter}) ORDER BY created ASC`
 }
 
 async function fetchSnapshot(): Promise<JiraSnapshot> {
@@ -50,17 +50,35 @@ async function fetchSnapshot(): Promise<JiraSnapshot> {
     "created",
     "resolutiondate",
     "priority",
-    cfg.brandField,
+    cfg.teamField,
+    cfg.sprintField,
     cfg.storyPointsField,
+    cfg.epicLinkField,
     cfg.mandaysSource,
   ]
 
   const issues = await searchAllIssues(buildJql(), fields)
+  if (issues.length === 0) {
+    // Jira answers 200 with an empty result set instead of 401 when the credentials
+    // are not accepted (e.g. a scoped API token used against the site URL rather
+    // than https://api.atlassian.com/ex/jira/<cloudId>). Never render an empty
+    // dashboard out of it.
+    throw new Error(
+      `Jira returned 0 issues for ${cfg.projectKey}. Check JIRA_BASE_URL / JIRA_EMAIL / JIRA_API_TOKEN.`
+    )
+  }
   const changelogs = await bulkFetchStatusChangelogs(
     issues.map((i) => ({ id: i.id, key: i.key }))
   )
 
-  const tickets = issues.map((issue) => mapIssueToTicket(issue, cfg))
+  const tickets: KanbanTicket[] = []
+  const rawSprints = []
+  for (const issue of issues) {
+    const { ticket, sprints } = mapIssueToTicket(issue, cfg)
+    tickets.push(ticket)
+    rawSprints.push(...sprints)
+  }
+
   const transitions: StatusTransition[] = []
   for (const issue of issues) {
     const histories = changelogs.get(issue.key) ?? []
@@ -69,24 +87,30 @@ async function fetchSnapshot(): Promise<JiraSnapshot> {
     )
   }
 
-  return { tickets, transitions, fetchedAt: Date.now() }
+  const sprints = [...buildSprintRegistry(rawSprints).values()]
+  return { tickets, transitions, sprints, fetchedAt: Date.now() }
+}
+
+/**
+ * Durable Data Cache wrapper. The entry never expires on its own: the daily cron
+ * (/api/cron/refresh) is the only writer, so it pays the ~20s Jira fetch and page
+ * requests always hit a warm cache. A time-based TTL here would silently make a
+ * page request pay that fetch instead, every TTL, all day long.
+ */
+async function cachedSnapshot(): Promise<JiraSnapshot> {
+  const encoded = await unstable_cache(
+    async () => encodeSnapshot(await fetchSnapshot()),
+    ["jira-snapshot"],
+    { tags: [JIRA_SNAPSHOT_TAG], revalidate: false }
+  )()
+  return decodeSnapshot(encoded)
 }
 
 export async function getJiraData(): Promise<JiraSnapshot> {
-  const cfg = getJiraConfig()
   const c = cache()
-  const ttlMs = cfg.cacheTtlSeconds * 1000
-
-  if (c.snapshot && Date.now() - c.snapshot.fetchedAt < ttlMs) {
-    return c.snapshot
-  }
   if (c.inflight) return c.inflight
 
-  c.inflight = fetchSnapshot()
-    .then((snapshot) => {
-      c.snapshot = snapshot
-      return snapshot
-    })
+  c.inflight = cachedSnapshot()
     .catch((err) => {
       console.error("[jira] failed to fetch data:", err)
       // Generic message: Next.js shows it via the error boundary; details stay in server logs

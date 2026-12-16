@@ -1,18 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Lightweight Playwright setup tuned for CI: chromium only, retries on CI,
-// never reuses an already-running local server. The "@smoke" suite is what
-// gates this repo's CI — it must stay fast and it must stay runnable with
-// zero environment variables (see e2e/demo-zero-config.spec.ts): this repo's
-// own CLAUDE.md invariant is that demo mode "must keep working with no
-// environment variables at all", and the e2e job is where that promise gets
-// enforced instead of just asserted.
+// Chromium seul, retries en CI, base minimale — ce dépôt n'a vocation qu'au "200 serveur" (voir e2e/smoke-200.spec.ts) et à
+// la porte d'authentification (e2e/auth-gate.spec.ts), rien de plus.
 //
-// PLAYWRIGHT_BASE_URL targets an already-deployed environment instead of
-// localhost. When it's set, `webServer` is omitted entirely — not just
-// skipped via reuseExistingServer — so Playwright never spins up a local
-// `npm run start` that nothing points at and never masks a real network
-// failure behind its 60s startup timeout.
+// PLAYWRIGHT_BASE_URL cible un environnement déjà déployé au lieu de
+// localhost. Quand elle est définie, `webServer` est omis entièrement — pas
+// seulement neutralisé via reuseExistingServer — pour que Playwright ne
+// démarre jamais un `npm run start` local que rien ne cible, et ne masque
+// jamais un vrai échec réseau derrière son timeout de démarrage de 60s.
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
 
 export default defineConfig({
@@ -39,16 +34,13 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          // `npm run start` has no `-p` flag in this repo's package.json
-          // (only `dev` does, on 3001) — `next start` defaults to 3000,
-          // matching the `url` below. Verified empirically before wiring
-          // this in: nothing else was listening on the port.
           command: "npm run start",
           url: "http://localhost:3000",
-          // JAMAIS de reprise d'un serveur deja lance : avec
-          // `!process.env.CI`, un `next start` resterait ecoute sur le port
-          // et Playwright le REUTILISERAIT apres un rebuild -- la suite
-          // testerait alors l'ancien build en silence.
+          // JAMAIS de reprise d'un serveur déjà lancé (même raisonnement que
+          // sur le dépôt maître) : avec reuseExistingServer à true hors CI,
+          // un `next start` résiduel d'un rebuild précédent — ou d'un autre
+          // dépôt de la famille écoutant le même port — serait réutilisé en
+          // silence et la suite testerait un ancien build sans le savoir.
           reuseExistingServer: false,
           timeout: 60_000,
           stdout: "ignore",

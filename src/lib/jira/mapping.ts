@@ -5,6 +5,8 @@
 import type { KanbanTicket, StatusTransition } from "../../types/kanban"
 import type { JiraChangeHistory, JiraIssue } from "./client"
 import type { JiraConfig } from "./config"
+import type { RawSprint } from "../sprints"
+import { statusCategory } from "../status-map"
 
 const SECONDS_PER_MANDAY = 28_800 // 8h working day
 
@@ -15,18 +17,40 @@ export function mapStatus(name: string | null | undefined, cfg: JiraConfig): str
 }
 
 /**
- * Extracts a brand label from a custom field value. Handles plain strings,
- * select-field option objects ({ value } / { name }) and multi-selects (first option).
+ * Extracts the team label from the Jira Team field (customfield_10001), which is
+ * an object { id, name, title }. Falls back to select-option / string shapes.
  */
-export function extractBrand(fieldValue: unknown): string {
+export function extractTeam(fieldValue: unknown): string {
   const first = Array.isArray(fieldValue) ? fieldValue[0] : fieldValue
   if (typeof first === "string" && first.trim()) return first.trim()
   if (first && typeof first === "object") {
-    const obj = first as { value?: unknown; name?: unknown }
-    if (typeof obj.value === "string" && obj.value.trim()) return obj.value.trim()
-    if (typeof obj.name === "string" && obj.name.trim()) return obj.name.trim()
+    const obj = first as { name?: unknown; title?: unknown; value?: unknown }
+    for (const key of ["name", "title", "value"] as const) {
+      if (typeof obj[key] === "string" && (obj[key] as string).trim()) return (obj[key] as string).trim()
+    }
   }
-  return "Other"
+  return "Unknown"
+}
+
+/** Parses the Jira sprint field (array of sprint objects) into RawSprint[]. */
+export function extractSprints(fieldValue: unknown): RawSprint[] {
+  if (!Array.isArray(fieldValue)) return []
+  const out: RawSprint[] = []
+  for (const s of fieldValue) {
+    if (!s || typeof s !== "object") continue
+    const o = s as Record<string, unknown>
+    if (typeof o.id !== "number") continue
+    out.push({
+      id: o.id,
+      name: typeof o.name === "string" ? o.name : String(o.id),
+      state: (o.state as RawSprint["state"]) ?? "closed",
+      boardId: typeof o.boardId === "number" ? o.boardId : 0,
+      startDate: typeof o.startDate === "string" ? o.startDate : null,
+      endDate: typeof o.endDate === "string" ? o.endDate : null,
+      completeDate: typeof o.completeDate === "string" ? o.completeDate : null,
+    })
+  }
+  return out
 }
 
 /** Flattens an Atlassian Document Format node tree to plain text. */
@@ -47,24 +71,40 @@ function toIsoDate(value: unknown): string | null {
   return isNaN(d.getTime()) ? null : d.toISOString()
 }
 
-export function mapIssueToTicket(issue: JiraIssue, cfg: JiraConfig): KanbanTicket {
+export interface MappedIssue {
+  ticket: KanbanTicket
+  sprints: RawSprint[]
+}
+
+export function mapIssueToTicket(issue: JiraIssue, cfg: JiraConfig): MappedIssue {
   const f = issue.fields
-  const status = (f.status as { name?: string } | undefined)?.name ?? "Unknown"
+  const rawStatus = (f.status as { name?: string } | undefined)?.name ?? "Unknown"
+  const status = mapStatus(rawStatus, cfg)
+  const issueType = (f.issuetype as { name?: string } | undefined)?.name ?? "Task"
   const timeSeconds = Number(f[cfg.mandaysSource]) || 0
-  return {
+  const sprints = extractSprints(f[cfg.sprintField])
+  const epicLinkRaw = f[cfg.epicLinkField]
+
+  const ticket: KanbanTicket = {
     issue_key: issue.key,
     project_key: (f.project as { key?: string } | undefined)?.key ?? cfg.projectKey,
-    brand: extractBrand(f[cfg.brandField]),
-    issue_type: (f.issuetype as { name?: string } | undefined)?.name ?? "Task",
+    team: extractTeam(f[cfg.teamField]),
+    issue_type: issueType,
+    is_bug: cfg.bugIssueTypes.some((b) => b.toLowerCase() === issueType.toLowerCase()),
+    is_defect: issueType.toLowerCase() === "defect",
+    is_epic: issueType.toLowerCase() === "epic",
     summary: typeof f.summary === "string" ? f.summary : "",
-    status: mapStatus(status, cfg),
+    status,
+    status_category: statusCategory(status),
     created_date: toIsoDate(f.created) ?? new Date().toISOString(),
     resolution_date: toIsoDate(f.resolutiondate),
-    dev_estimation: Number(f[cfg.storyPointsField]) || 0,
+    story_points: Number(f[cfg.storyPointsField]) || 0,
     dev_mandays: timeSeconds / SECONDS_PER_MANDAY,
-    billed_days: 0,
+    sprint_ids: sprints.map((s) => s.id),
+    epic_link: typeof epicLinkRaw === "string" ? epicLinkRaw : null,
     priority: (f.priority as { name?: string } | undefined)?.name ?? null,
   }
+  return { ticket, sprints }
 }
 
 export function mapChangelogToTransitions(

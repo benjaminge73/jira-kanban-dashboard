@@ -1,17 +1,21 @@
 "use client"
 
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from "recharts"
+import { PieChart, Pie, ResponsiveContainer, Tooltip, Legend } from "recharts"
+import { useLanguage } from "@/lib/i18n/context"
 
-const COLORS = {
-    Dev: "var(--brand-aapl, #a2aaad)", // Red
-    QA: "var(--brand-msft, #00a4ef)",    // Blue
-    Business: "var(--brand-average, #f97316)" // Orange
+// Ordinal ramp along the pipeline, not team colours: a rejection origin is a
+// phase, not a squad. Five origins from earliest (lighter) to latest (darker):
+// In review → Test IT → Test QA → Validation BU → Release.
+const COLORS: Record<string, string> = {
+    "In review": "var(--rejection-review, #fed7aa)",
+    "Test IT": "var(--rejection-testit, #fdba74)",
+    "Test QA": "var(--rejection-testqa, #fb923c)",
+    "Validation BU": "var(--rejection-testbu, #ea7317)",
+    "Release": "var(--rejection-release, #c2410c)",
 }
 
-function CustomTooltip({ active, payload }: {
-    active?: boolean
-    payload?: { payload: { name: string; value: number; fill?: string } }[]
-}) {
+function CustomTooltip({ active, payload }: { active?: boolean; payload?: { payload: { name: string; value: number; fill?: string } }[] }) {
+    const { t } = useLanguage()
     if (active && payload && payload.length) {
         const data = payload[0].payload;
         return (
@@ -22,7 +26,7 @@ function CustomTooltip({ active, payload }: {
                 </div>
                 <div className="flex items-baseline gap-1 pl-5">
                     <span className="text-lg font-bold font-mono text-foreground">{data.value}</span>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground/60">rejets</span>
+                    <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{t("rej.countPlural")}</span>
                 </div>
             </div>
         );
@@ -31,12 +35,13 @@ function CustomTooltip({ active, payload }: {
 }
 
 export function QualityReasonsChart({ data }: { data: { name: string, value: number }[] }) {
+    const { t } = useLanguage()
     const total = data.reduce((acc, curr) => acc + curr.value, 0)
 
     if (total === 0) {
         return (
             <div className="h-[300px] w-full flex items-center justify-center border-2 border-dashed rounded-lg opacity-50">
-                Aucun rejet détecté.
+                {t("common.noRejectionsPeriod")}
             </div>
         )
     }
@@ -46,7 +51,7 @@ export function QualityReasonsChart({ data }: { data: { name: string, value: num
             <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                     <Pie
-                        data={data}
+                        data={data.map((entry) => ({ ...entry, fill: COLORS[entry.name] || "var(--chart-1)" }))}
                         cx="50%"
                         cy="50%"
                         innerRadius={60}
@@ -56,13 +61,9 @@ export function QualityReasonsChart({ data }: { data: { name: string, value: num
                         animationDuration={1000}
                         stroke="var(--background)"
                         strokeWidth={2}
-                    >
-                        {data.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[entry.name as keyof typeof COLORS] || "var(--chart-1)"} />
-                        ))}
-                    </Pie>
+                    />
                     <Tooltip content={<CustomTooltip />} />
-                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px', fontWeight: 600 }} />
+                    <Legend height={36} itemSorter={null} iconType="circle" wrapperStyle={{ fontSize: '12px', fontWeight: 600 }} />
                 </PieChart>
             </ResponsiveContainer>
         </div>

@@ -4,19 +4,20 @@ import {
     LineChart, Line, CartesianGrid, XAxis, YAxis,
     Tooltip, ResponsiveContainer
 } from "recharts"
-import { BudgetChartPoint } from "@/lib/actions/budget"
+import type { BudgetChartPoint } from "@/types/financial"
 import { useState, useRef, useEffect } from "react"
 import { format, parseISO } from "date-fns"
+import { fr } from "date-fns/locale"
 import { useLanguage } from "@/lib/i18n/context"
+import { teamSlug } from "@/lib/teams"
 
-// Resolves a brand color as a CSS variable (overridable in globals.css) with a
-// hex fallback supplied by the data source.
-function brandCssColor(brand: string, brandColors: Record<string, string>): string {
-    const slug = brand.toLowerCase().replace(/[^a-z0-9]/g, "")
-    return `var(--brand-${slug}, ${brandColors[brand] || "#999"})`
+// Team colour as a CSS variable (overridable in globals.css, light + dark) with
+// the hex from getUiMeta() as fallback — same as TrendChart.
+function teamCssColor(team: string, teamColors: Record<string, string>): string {
+    return `var(--team-${teamSlug(team)}, ${teamColors[team] || "#999"})`
 }
 
-interface BrandSeries {
+interface TeamSeries {
     key: string
     label: string
     color: string
@@ -24,7 +25,8 @@ interface BrandSeries {
 
 type TickProps = { x?: number | string; y?: number | string; payload?: { value: string } }
 
-const totalColor = "#f97316"
+// The total is an aggregate, not a sixth squad: neutral ink, like the Médiane line.
+const totalColor = "var(--team-average, #e2ecf7)"
 
 // Extract "S09" from various label formats (S09 2026 / W09 2026 / Semaine 9)
 function extractWeekShortLabel(raw: string): string {
@@ -51,7 +53,7 @@ function WeekTick({ x, y, payload, chartData, showDates }: {
             const start = parseISO(point.period_start as string)
             const end = parseISO(point.period_end as string)
             dateStr = `${format(start, 'dd/MM')}-${format(end, 'dd/MM')}`
-        } catch (_) { /* ignore */ }
+        } catch { /* unparsable date: label without the range */ }
     }
 
     return (
@@ -80,8 +82,18 @@ function WeekTick({ x, y, payload, chartData, showDates }: {
     )
 }
 
-function MonthTick({ x, y, payload }: {
-    x?: number | string; y?: number | string; payload?: { value: string }
+// Month buckets carry an English label ("Jul 2026") because it is also the join key
+// with the billed entries: translate it for display only, from the bucket's own date.
+function monthLabel(raw: string, chartData: BudgetChartPoint[], locale: string): string {
+    const start = chartData.find(p => p.period === raw)?.period_start
+    if (!start) return raw
+    try {
+        return format(parseISO(start as string), "MMM yyyy", { locale: locale === "fr" ? fr : undefined })
+    } catch { return raw }
+}
+
+function MonthTick({ x, y, payload, chartData, locale }: {
+    x?: number | string; y?: number | string; payload?: { value: string }; chartData: BudgetChartPoint[]; locale: string
 }) {
     return (
         <g transform={`translate(${x ?? 0},${y ?? 0})`}>
@@ -92,48 +104,55 @@ function MonthTick({ x, y, payload }: {
                 fontSize={12}
                 fontWeight={600}
             >
-                {payload?.value ?? ""}
+                {monthLabel(payload?.value ?? "", chartData, locale)}
             </text>
         </g>
     )
 }
 
-function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, brandSeries }: {
+function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, totalLabel, unit, teamSeries, formatLabel }: {
     active?: boolean
     payload?: { dataKey: string; value: number }[]
     label?: string
     billedLabel: string
     plannedLabel: string
-    brandSeries: BrandSeries[]
+    totalLabel: string
+    unit: string
+    teamSeries: TeamSeries[]
+    formatLabel: (raw: string) => string
 }) {
     if (!active || !payload || payload.length === 0) return null
 
     const grouped: Record<string, { billed?: number; planned?: number }> = {}
     for (const entry of payload) {
-        const [brand, type] = entry.dataKey.split("_")
-        if (!grouped[brand]) grouped[brand] = {}
-        if (type === "billed") grouped[brand].billed = entry.value
-        if (type === "planned") grouped[brand].planned = entry.value
+        // Keys are `<team>_billed` / `<team>_planned`: split on the LAST underscore,
+        // a team name may contain one.
+        const cut = entry.dataKey.lastIndexOf("_")
+        const team = entry.dataKey.slice(0, cut)
+        const type = entry.dataKey.slice(cut + 1)
+        if (!grouped[team]) grouped[team] = {}
+        if (type === "billed") grouped[team].billed = entry.value
+        if (type === "planned") grouped[team].planned = entry.value
     }
 
-    const brandOrder = [...brandSeries.map(b => b.key), "Total"]
+    const teamOrder = [...teamSeries.map(b => b.key), "Total"]
     const colorMap: Record<string, string> = Object.fromEntries(
-        brandSeries.map(b => [b.key, b.color])
+        teamSeries.map(b => [b.key, b.color])
     )
     colorMap.Total = totalColor
 
     return (
         <div className="bg-card/95 backdrop-blur-md border border-border p-3 rounded-lg shadow-2xl min-w-[200px] text-xs">
-            <p className="text-xs font-bold text-foreground mb-2 border-b border-border/50 pb-1.5">{label}</p>
+            <p className="text-xs font-bold text-foreground mb-2 border-b border-border/50 pb-1.5">{formatLabel(label ?? "")}</p>
             <div className="space-y-1.5">
-                {brandOrder.filter(b => grouped[b]).map((brand) => {
-                    const g = grouped[brand]
-                    const dotColor = colorMap[brand] || "#999"
+                {teamOrder.filter(b => grouped[b]).map((team) => {
+                    const g = grouped[team]
+                    const dotColor = colorMap[team] || "#999"
                     return (
-                        <div key={brand}>
+                        <div key={team}>
                             <div className="flex items-center gap-1.5 mb-0.5">
                                 <div className="w-2.5 h-2.5 rounded-full border border-white/20" style={{ backgroundColor: dotColor }} />
-                                <span className="text-xs font-bold tracking-wider uppercase text-foreground">{brand}</span>
+                                <span className="text-xs font-bold tracking-wider uppercase text-foreground">{team === "Total" ? totalLabel : team}</span>
                             </div>
                             <div className="grid grid-cols-2 gap-x-3 gap-y-0 pl-4">
                                 {g.billed !== undefined && (
@@ -141,7 +160,7 @@ function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, bran
                                         <span className="text-xs text-muted-foreground font-semibold">{billedLabel}</span>
                                         <div className="flex items-baseline gap-1 justify-end">
                                             <span className="text-sm font-bold font-mono text-foreground">{g.billed}</span>
-                                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">WD</span>
+                                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{unit}</span>
                                         </div>
                                     </>
                                 )}
@@ -150,7 +169,7 @@ function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, bran
                                         <span className="text-xs text-muted-foreground font-semibold">{plannedLabel}</span>
                                         <div className="flex items-baseline gap-1 justify-end">
                                             <span className="text-sm font-bold font-mono text-foreground">{g.planned}</span>
-                                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">WD</span>
+                                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60">{unit}</span>
                                         </div>
                                     </>
                                 )}
@@ -163,16 +182,17 @@ function CustomTooltip({ active, payload, label, billedLabel, plannedLabel, bran
     )
 }
 
-function CustomLegend({ hiddenSeries, toggleSeries, billedLabel, plannedLabel, brandSeries }: {
+function CustomLegend({ hiddenSeries, toggleSeries, billedLabel, plannedLabel, totalLabel, teamSeries }: {
     hiddenSeries: Record<string, boolean>
-    toggleSeries: (brand: string) => void
+    toggleSeries: (team: string) => void
     billedLabel: string
     plannedLabel: string
-    brandSeries: BrandSeries[]
+    totalLabel: string
+    teamSeries: TeamSeries[]
 }) {
     const items = [
-        ...brandSeries.map(b => ({ name: b.label, color: b.color, key: b.key })),
-        { name: "Total", color: totalColor, key: "Total" },
+        ...teamSeries.map(b => ({ name: b.label, color: b.color, key: b.key })),
+        { name: totalLabel, color: totalColor, key: "Total" },
     ]
 
     return (
@@ -223,21 +243,21 @@ function CustomLegend({ hiddenSeries, toggleSeries, billedLabel, plannedLabel, b
     )
 }
 
-export function BudgetChart({ data, view, brands, brandColors }: {
+export function BudgetChart({ data, view, teams, teamColors }: {
     data: BudgetChartPoint[]
     view?: "week" | "month"
-    brands: string[]
-    brandColors: Record<string, string>
+    teams: string[]
+    teamColors: Record<string, string>
 }) {
-    const { t } = useLanguage()
+    const { t, locale } = useLanguage()
     const billedLabel = t("budget.billed")
     const plannedLabel = t("budget.planned")
     const yAxisLabel = t("budget.yAxisLabel")
 
-    const brandSeries: BrandSeries[] = brands.map(b => ({
+    const teamSeries: TeamSeries[] = teams.map(b => ({
         key: b,
         label: b,
-        color: brandCssColor(b, brandColors),
+        color: teamCssColor(b, teamColors),
     }))
 
     const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({})
@@ -259,13 +279,15 @@ export function BudgetChart({ data, view, brands, brandColors }: {
         return () => ro.disconnect()
     }, [])
 
+    const narrow = chartWidth < 500
     const isWeekView = view === "week"
     // ~55px per tick needed to show dates comfortably
     const showDates = isWeekView && data.length > 0 && (chartWidth / data.length) >= 55
 
     return (
-        <div className="flex flex-col w-full h-full" ref={containerRef}>
-            <div className="flex-1 min-h-0">
+        <div className="flex flex-col w-full md:h-full" ref={containerRef}>
+            {/* Phone: the 12-entry legend wraps to ~600px and used to squeeze the chart to 0px. */}
+            <div className="h-[320px] shrink-0 md:h-auto md:flex-1 md:min-h-0">
                 <ResponsiveContainer width="100%" height="100%">
                     <LineChart
                         data={data}
@@ -277,10 +299,11 @@ export function BudgetChart({ data, view, brands, brandColors }: {
                             tickLine={false}
                             axisLine={false}
                             height={isWeekView ? (showDates ? 55 : 38) : 38}
-                            interval={0}
+                            // A long window (a year of weeks) would stack the labels: let Recharts thin them out.
+                            interval={data.length > 20 || chartWidth / data.length < 40 ? "preserveStartEnd" : 0}
                             tick={isWeekView
                                 ? (props: TickProps) => <WeekTick {...props} chartData={data} showDates={showDates} />
-                                : (props: TickProps) => <MonthTick {...props} />
+                                : (props: TickProps) => <MonthTick {...props} chartData={data} locale={locale} />
                             }
                         />
                         <YAxis
@@ -288,7 +311,8 @@ export function BudgetChart({ data, view, brands, brandColors }: {
                             axisLine={false}
                             tick={{ fill: "var(--muted-foreground)", fontSize: 10, fontWeight: 600 }}
                             dx={-10}
-                            label={{
+                            width={narrow ? 44 : 72}
+                            label={narrow ? undefined : {
                                 value: yAxisLabel,
                                 angle: -90,
                                 position: "insideLeft",
@@ -296,20 +320,20 @@ export function BudgetChart({ data, view, brands, brandColors }: {
                                 offset: 15
                             }}
                         />
-                        <Tooltip content={<CustomTooltip billedLabel={billedLabel} plannedLabel={plannedLabel} brandSeries={brandSeries} />} />
+                        <Tooltip content={<CustomTooltip billedLabel={billedLabel} plannedLabel={plannedLabel} totalLabel={t("budget.total")} unit={t("budget.unit")} teamSeries={teamSeries} formatLabel={(raw) => view === "month" ? monthLabel(raw, data, locale) : raw} />} wrapperStyle={{ zIndex: 10 }} />
 
-                        {brandSeries.map((brand) => (
+                        {teamSeries.map((team) => (
                             <Line
-                                key={`${brand.key}_billed`}
+                                key={`${team.key}_billed`}
                                 type="monotone"
-                                hide={hiddenSeries[brand.key]}
-                                dataKey={`${brand.key}_billed`}
-                                stroke={brand.color}
+                                hide={hiddenSeries[team.key]}
+                                dataKey={`${team.key}_billed`}
+                                stroke={team.color}
                                 strokeWidth={3}
-                                dot={{ fill: brand.color, r: 5, strokeWidth: 0 }}
+                                dot={{ fill: team.color, r: 5, strokeWidth: 0 }}
                                 activeDot={{ r: 7, strokeWidth: 2, stroke: "var(--background)" }}
                                 animationDuration={1000}
-                                name={`${brand.label} - Facturé`}
+                                name={`${team.label} - ${billedLabel}`}
                             />
                         ))}
 
@@ -322,22 +346,22 @@ export function BudgetChart({ data, view, brands, brandColors }: {
                             dot={{ fill: totalColor, r: 6, strokeWidth: 0 }}
                             activeDot={{ r: 8, strokeWidth: 2, stroke: "var(--background)" }}
                             animationDuration={1000}
-                            name="Total - Facturé"
+                            name={`${t("budget.total")} - ${billedLabel}`}
                         />
 
-                        {brandSeries.map((brand) => (
+                        {teamSeries.map((team) => (
                             <Line
-                                key={`${brand.key}_planned`}
+                                key={`${team.key}_planned`}
                                 type="monotone"
-                                hide={hiddenSeries[brand.key]}
-                                dataKey={`${brand.key}_planned`}
-                                stroke={brand.color}
+                                hide={hiddenSeries[team.key]}
+                                dataKey={`${team.key}_planned`}
+                                stroke={team.color}
                                 strokeWidth={2}
                                 strokeDasharray="8 4"
-                                dot={{ fill: brand.color, r: 4, strokeWidth: 0, opacity: 0.6 }}
+                                dot={{ fill: team.color, r: 4, strokeWidth: 0, opacity: 0.6 }}
                                 opacity={0.6}
                                 animationDuration={1000}
-                                name={`${brand.label} - Prévu`}
+                                name={`${team.label} - ${plannedLabel}`}
                             />
                         ))}
 
@@ -351,12 +375,12 @@ export function BudgetChart({ data, view, brands, brandColors }: {
                             dot={{ fill: totalColor, r: 5, strokeWidth: 0, opacity: 0.7 }}
                             opacity={0.7}
                             animationDuration={1000}
-                            name="Total - Prévu"
+                            name={`${t("budget.total")} - ${plannedLabel}`}
                         />
                     </LineChart>
                 </ResponsiveContainer>
             </div>
-            <CustomLegend hiddenSeries={hiddenSeries} toggleSeries={toggleSeries} billedLabel={billedLabel} plannedLabel={plannedLabel} brandSeries={brandSeries} />
+            <CustomLegend hiddenSeries={hiddenSeries} toggleSeries={toggleSeries} billedLabel={billedLabel} plannedLabel={plannedLabel} totalLabel={t("budget.total")} teamSeries={teamSeries} />
         </div>
     )
 }

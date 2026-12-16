@@ -1,203 +1,99 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Loader2, MessageSquare } from "lucide-react"
+import { ChevronDown, ChevronRight, ExternalLink, Loader2, MessageSquare } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import { fr } from "date-fns/locale"
 import type { BackflowKPIs, GroupedRejectedTicket } from "@/types/kanban"
 import { getRejectionComments, type RejectionComment } from "@/lib/actions/kpis"
 import { useLanguage } from "@/lib/i18n/context"
-import type { TranslationKey } from "@/lib/i18n/translations"
+import { teamCode } from "@/lib/teams"
+import { REJECTION_CATEGORIES } from "@/lib/status-map"
 
-interface QualityRejectionsDetailProps {
-    data: BackflowKPIs["rejections_detail_by_brand"]
+// Same ordinal ramp as the origins pie. CSS vars, not hardcoded hex: the old
+// values were the dark-theme team colours and never followed the light theme.
+const CAT_COLORS: Record<string, string> = {
+    "In review": "var(--rejection-review, #fed7aa)",
+    "Test IT": "var(--rejection-testit, #fdba74)",
+    "Test QA": "var(--rejection-testqa, #fb923c)",
+    "Validation BU": "var(--rejection-testbu, #ea7317)",
+    "Release": "var(--rejection-release, #c2410c)",
 }
+const CATEGORIES = REJECTION_CATEGORIES
 
-export function QualityRejectionsDetail({ data }: QualityRejectionsDetailProps) {
+export function QualityRejectionsDetail({ data, jiraSiteUrl }: {
+    data: BackflowKPIs["rejections_detail_by_team"]
+    jiraSiteUrl?: string
+}) {
     const { t, locale } = useLanguage()
-    const brands = Object.keys(data).filter(b => b !== "Unknown")
-    const [activeBrand, setActiveBrand] = useState<string>(brands[0] || "")
-    const [openCategory, setOpenCategory] = useState<string | null>(null)
+    // Teams with no rejection still get an entry from calcBackflow — skip those.
+    // No "Unknown" filter: the KPI scope drops those tickets at the source.
+    const teams = Object.keys(data).filter((tm) => data[tm]?.length)
+    const [activeTeam, setActiveTeam] = useState(teams[0] || "")
+    const [openCat, setOpenCat] = useState<string | null>("In review")
 
-    if (brands.length === 0) {
+    if (teams.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center p-8 text-muted-foreground border rounded-xl bg-card">
-                <p>{t("quality.noRejections")}</p>
+            <div className="flex items-center justify-center p-8 text-muted-foreground border rounded-xl bg-card">
+                {t("common.noRejections")}
             </div>
         )
     }
-
-    const activeData = data[activeBrand] || []
-    const categories: ("Dev" | "QA" | "Business")[] = ["Dev", "QA", "Business"]
-
-    const toggleCategory = (cat: string) => {
-        setOpenCategory(prev => prev === cat ? null : cat)
-    }
+    const activeData = data[activeTeam] || []
 
     return (
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden flex flex-col"
-            style={{ borderColor: "rgba(0,212,255,0.12)" }}>
-
-            {/* Header */}
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm overflow-hidden" style={{ borderColor: "var(--border)" }}>
             <div className="p-6 border-b border-border/50 bg-muted/20">
-                <div className="flex w-full justify-between items-start">
-                    <div>
-                        <h3 className="text-xl font-bold">{t("quality.detailsTitle")}</h3>
-                        <p className="text-sm text-muted-foreground mt-1">{t("quality.detailsDesc")}</p>
-                    </div>
-                </div>
-
-                <div className="mt-4 bg-background/50 rounded-lg p-3 text-sm text-muted-foreground border border-border/50">
-                    <details className="group cursor-pointer">
-                        <summary className="font-medium text-foreground flex items-center justify-between outline-none">
-                            <span>💡 {t("quality.aboutTable")}</span>
-                            <span className="transition group-open:rotate-180">↓</span>
-                        </summary>
-                        <div className="mt-3 space-y-2 pl-2 border-l-2 border-primary/50 text-sm">
-                            <p>{t("quality.aboutBody1")}</p>
-                            <p>{t("quality.aboutBody2")}</p>
-                        </div>
-                    </details>
-                </div>
+                <h3 className="text-xl font-bold">{t("quality.rejectionDetails")}</h3>
+                <p className="text-sm text-muted-foreground mt-1">{t("quality.rejectionDetailsSub")}</p>
+                <p className="text-xs text-muted-foreground/70 mt-2">💡 {t("quality.rejectionScopeNote")}</p>
             </div>
 
-            {/* Brand tabs */}
-            <div className="flex border-b px-4" style={{ borderColor: "rgba(0,212,255,0.1)" }}>
-                {brands.map((brand) => {
-                    const isActive = activeBrand === brand
+            {/* Team tabs */}
+            <div className="flex border-b px-4 overflow-x-auto" style={{ borderColor: "var(--border)" }}>
+                {teams.map((tm) => {
+                    const active = activeTeam === tm
                     return (
-                        <button
-                            key={brand}
-                            onClick={() => {
-                                setActiveBrand(brand)
-                                setOpenCategory(null)
-                            }}
-                            className={`px-6 py-3 text-sm font-semibold transition-all duration-200 border-b-2 -mb-[1px] ${
-                                isActive
-                                    ? "border-[#00d4ff] text-[#00d4ff]"
-                                    : "border-transparent text-muted-foreground hover:text-foreground hover:border-white/20"
-                            }`}
-                            style={isActive ? { textShadow: "0 0 8px rgba(0,212,255,0.4)" } : undefined}
-                        >
-                            {brand}
-                            <span
-                                className={`ml-2 text-xs px-2 py-0.5 rounded-full font-medium transition-colors ${
-                                    isActive
-                                        ? "text-[#00d4ff] border border-[#00d4ff]/30"
-                                        : "bg-muted text-foreground/60"
-                                }`}
-                                style={isActive ? { background: "rgba(0,212,255,0.08)" } : undefined}
-                            >
-                                {data[brand]?.length || 0}
-                            </span>
+                        <button key={tm} onClick={() => { setActiveTeam(tm); setOpenCat("In review") }}
+                            className={`px-6 py-3 text-sm font-semibold border-b-2 -mb-[1px] whitespace-nowrap ${active ? "text-neon-cyan" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                            style={active ? { borderColor: "var(--neon-cyan)", textShadow: "0 0 8px rgba(0,212,255,0.4)" } : undefined}>
+                            {teamCode(tm)}
                         </button>
                     )
                 })}
             </div>
 
-            {/* Accordions */}
-            <div className="p-4 space-y-3">
-                {categories.map((category) => {
-                    const tickets = activeData.filter(t => t.rejections.some(r => r.category === category));
-
-                    const uniqueTickets = [...tickets].sort((a, b) => {
-                        const aMax = Math.max(...a.rejections.map(r => new Date(r.transition_date).getTime()));
-                        const bMax = Math.max(...b.rejections.map(r => new Date(r.transition_date).getTime()));
-                        return bMax - aMax;
-                    });
-
-                    const isOpen = openCategory === category
-                    const isEmpty = tickets.length === 0
-
-                    // Category color accents
-                    const catColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
-                        Dev:      { bg: "rgba(66,133,244,0.08)",  text: "#4285f4", border: "rgba(66,133,244,0.25)",  icon: "rgba(66,133,244,0.15)" },
-                        QA:       { bg: "rgba(0,212,255,0.08)",   text: "#00d4ff", border: "rgba(0,212,255,0.25)",   icon: "rgba(0,212,255,0.15)" },
-                        Business: { bg: "rgba(249,115,22,0.08)",  text: "#f97316", border: "rgba(249,115,22,0.25)",  icon: "rgba(249,115,22,0.15)" },
-                    }
-                    const cc = catColors[category]
-
+            <div className="p-4 space-y-2">
+                {CATEGORIES.map((cat) => {
+                    const rows = activeData.filter((tk) => tk.rejections.some((r) => r.category === cat))
+                    // Count rejection EVENTS in this category, not tickets: one ticket
+                    // rejected twice = 2. This is the same unit as the "rejects by team"
+                    // bar and the origins donut, so the numbers reconcile across the tab.
+                    const eventCount = activeData.reduce(
+                        (n, tk) => n + tk.rejections.filter((r) => r.category === cat).length, 0)
+                    const open = openCat === cat
+                    const color = CAT_COLORS[cat]
                     return (
-                        <div
-                            key={category}
-                            className="rounded-xl overflow-hidden transition-all duration-200"
-                            style={{
-                                border: isOpen
-                                    ? `1px solid ${cc.border}`
-                                    : "1px solid rgba(255,255,255,0.06)",
-                            }}
-                        >
-                            <button
-                                onClick={() => !isEmpty && toggleCategory(category)}
-                                disabled={isEmpty}
-                                className={`flex w-full items-center justify-between p-4 text-left font-medium transition-all duration-200 ${
-                                    isEmpty
-                                        ? "opacity-40 cursor-not-allowed"
-                                        : isOpen
-                                            ? "bg-white/5"
-                                            : "hover:bg-white/[0.03]"
-                                }`}
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div
-                                        className="flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold"
-                                        style={{ background: cc.icon, color: cc.text }}
-                                    >
-                                        {category.charAt(0)}
-                                    </div>
-                                    <span className="text-base font-semibold text-foreground">{category}</span>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <span
-                                        className="text-xs font-semibold px-3 py-1 rounded-full"
-                                        style={{
-                                            background: isEmpty ? "rgba(255,255,255,0.05)" : cc.bg,
-                                            color: isEmpty ? "var(--muted-foreground)" : cc.text,
-                                            border: `1px solid ${isEmpty ? "rgba(255,255,255,0.08)" : cc.border}`,
-                                        }}
-                                    >
-                                        {tickets.length} {t("quality.tickets")}
+                        <div key={cat} className="border rounded-lg overflow-hidden bg-muted/30" style={{ borderColor: "var(--border)" }}>
+                            <button onClick={() => setOpenCat(open ? null : cat)} className="w-full flex items-center justify-between p-3 text-foreground">
+                                <span className="flex items-center gap-2.5">
+                                    {open ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                                    <span className="font-semibold text-sm">{cat}</span>
+                                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full" style={{ background: `${color}1f`, color, border: `1px solid ${color}4d` }}>
+                                        {eventCount} {eventCount === 1 ? t("rej.count") : t("rej.countPlural")}
                                     </span>
-                                    {!isEmpty && (
-                                        isOpen
-                                            ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                                            : <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                                    )}
-                                </div>
+                                    <span className="text-[11px] text-muted-foreground/70">
+                                        · {rows.length} {rows.length === 1 ? t("rej.ticket") : t("rej.ticketPlural")}
+                                    </span>
+                                </span>
                             </button>
-
-                            {isOpen && tickets.length > 0 && (
-                                <div className="border-t bg-white/[0.02] p-4" style={{ borderColor: cc.border }}>
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-sm text-left">
-                                            <thead>
-                                                <tr className="text-xs uppercase font-semibold"
-                                                    style={{ borderBottom: `1px solid ${cc.border}`, color: cc.text }}>
-                                                    <th className="px-4 py-3 rounded-tl-md w-8"></th>
-                                                    <th className="px-4 py-3 whitespace-nowrap w-28">{t("quality.ticketKey")}</th>
-                                                    <th className="px-4 py-3 whitespace-nowrap w-40">{t("quality.rejectionDate")}</th>
-                                                    <th className="px-4 py-3 w-full min-w-[200px]">{t("quality.summary")}</th>
-                                                    <th className="px-4 py-3 whitespace-nowrap w-36">{t("quality.previousStatus")}</th>
-                                                    <th className="px-4 py-3 whitespace-nowrap w-36">{t("quality.targetStatus")}</th>
-                                                    <th className="px-4 py-3 whitespace-nowrap w-36 rounded-tr-md">{t("quality.currentStatus")}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {uniqueTickets.map((ticket, i) => (
-                                                    <QualityRejectionRow
-                                                        key={`${ticket.issue_key}-${i}`}
-                                                        ticket={ticket}
-                                                        accentColor={cc.text}
-                                                        accentBg={cc.bg}
-                                                        accentBorder={cc.border}
-                                                        locale={locale}
-                                                        t={t}
-                                                    />
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                            {open && rows.length > 0 && (
+                                <div className="border-t" style={{ borderColor: "var(--border)" }}>
+                                    {rows.map((tk) => <RejectionRow key={tk.issue_key} ticket={tk} category={cat} accent={color} locale={locale} jiraSiteUrl={jiraSiteUrl} />)}
                                 </div>
+                            )}
+                            {open && rows.length === 0 && (
+                                <div className="p-3 border-t text-sm text-muted-foreground" style={{ borderColor: "var(--border)" }}>{t("common.noRejections")}</div>
                             )}
                         </div>
                     )
@@ -207,191 +103,109 @@ export function QualityRejectionsDetail({ data }: QualityRejectionsDetailProps) 
     )
 }
 
-function QualityRejectionRow({
-    ticket,
-    accentColor,
-    accentBg,
-    accentBorder,
-    locale,
-    t,
-}: {
+function RejectionRow({ ticket, category, accent, locale, jiraSiteUrl }: {
     ticket: GroupedRejectedTicket
-    accentColor: string
-    accentBg: string
-    accentBorder: string
+    category: string
+    accent: string
     locale: string
-    t: (key: TranslationKey) => string
+    jiraSiteUrl?: string
 }) {
-    const [isExpanded, setIsExpanded] = useState(false)
-    const [isLoading, setIsLoading] = useState(false)
-    const [commentsByDate, setCommentsByDate] = useState<Record<string, RejectionComment[]>>({})
+    const { t } = useLanguage()
+    const [expanded, setExpanded] = useState(false)
+    const [loading, setLoading] = useState(false)
+    const [comments, setComments] = useState<Record<string, RejectionComment[]>>({})
+    const dateLocale = locale === "fr" ? fr : undefined
+    // Scope the row to THIS category's rejection events, so the per-row count sums
+    // back to the category badge (and the badges sum to the "rejects by team" bar).
+    // A ticket rejected from both In review and Testing shows once under each,
+    // each panel listing only its own category's events.
+    const catRej = ticket.rejections.filter((r) => r.category === category)
+    const rej = catRej[0] ?? ticket.rejections[0]
+    const multiple = catRej.length > 1
+    const shownDate = catRej.reduce(
+        (latest, r) => (r.transition_date > latest ? r.transition_date : latest), rej.transition_date)
+    const countLabel = `${catRej.length} ${catRej.length === 1 ? t("rej.count") : t("rej.countPlural")}`
 
-    const dateFnsLocale = locale === "fr" ? fr : undefined
-
-    const toggleExpand = async () => {
-        const nextExpanded = !isExpanded
-        setIsExpanded(nextExpanded)
-
-        if (nextExpanded && Object.keys(commentsByDate).length === 0) {
-            setIsLoading(true)
+    const toggle = async () => {
+        const next = !expanded
+        setExpanded(next)
+        if (next && Object.keys(comments).length === 0) {
+            setLoading(true)
             try {
-                const newComments: Record<string, RejectionComment[]> = {};
-                for (const rej of ticket.rejections) {
-                    const fetched = await getRejectionComments(ticket.issue_key, rej.transition_date)
-                    newComments[rej.transition_date] = fetched;
-                }
-                setCommentsByDate(newComments)
-            } catch (err) {
-                console.error("Failed to fetch comments", err)
-            } finally {
-                setIsLoading(false)
-            }
+                // One round-trip per rejection, in parallel: sequential awaits made a
+                // 5-rejection ticket wait for 5 Jira calls in a row.
+                const fetched = await Promise.all(
+                    catRej.map((r) => getRejectionComments(ticket.issue_key, r.transition_date))
+                )
+                setComments(Object.fromEntries(catRej.map((r, i) => [r.transition_date, fetched[i]])))
+            } finally { setLoading(false) }
         }
     }
 
-    const latestDateStr = ticket.rejections.reduce((latest, current) => {
-        return new Date(current.transition_date).getTime() > new Date(latest).getTime() ? current.transition_date : latest;
-    }, ticket.rejections[0].transition_date);
-
-    const formattedDate = latestDateStr
-        ? format(parseISO(latestDateStr), locale === "fr" ? "dd MMM yyyy 'à' HH:mm" : "MMM dd, yyyy HH:mm", { locale: dateFnsLocale })
-        : "—"
-
-    const isMultiple = ticket.rejections.length > 1;
-
     return (
-        <>
-            <tr
-                className={`border-b last:border-0 cursor-pointer transition-all duration-150 ${
-                    isExpanded ? "bg-white/[0.04]" : "hover:bg-white/[0.03]"
-                }`}
-                style={{ borderColor: "rgba(255,255,255,0.05)" }}
-                onClick={() => void toggleExpand()}
-            >
-                <td className="px-4 py-3 text-muted-foreground w-8">
-                    {isExpanded
-                        ? <ChevronDown className="h-4 w-4" style={{ color: accentColor }} />
-                        : <ChevronRight className="h-4 w-4" />
-                    }
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap w-28">
-                    <span className="font-mono font-bold text-foreground">{ticket.issue_key}</span>
-                    {isMultiple && (
-                        <span
-                            className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
-                            style={{ background: accentBg, color: accentColor, border: `1px solid ${accentBorder}` }}
-                        >
-                            {ticket.rejections.length}×
-                        </span>
-                    )}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap text-muted-foreground/70 text-xs w-40">
-                    {isMultiple ? `${t("quality.latest")}${formattedDate}` : formattedDate}
-                </td>
-                <td className="px-4 py-3 w-full max-w-[200px] truncate text-foreground/80" title={ticket.summary}>
-                    {ticket.summary}
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap w-36">
-                    <span
-                        className="inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold"
-                        style={{ background: "rgba(239,68,68,0.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" }}
-                    >
-                        {isMultiple ? t("quality.multiple") : ticket.rejections[0].from_status}
+        <div className="border-b last:border-0" style={{ borderColor: "var(--border)" }}>
+            <div className="flex items-center hover:bg-white/[0.03]">
+            <button onClick={() => void toggle()} className="flex-1 min-w-0 grid grid-cols-[20px_110px_130px_1fr] gap-3 px-4 py-3 items-center text-left">
+                {/* Chevron: same affordance as the category rows, signals the row expands. */}
+                <span className="shrink-0" aria-hidden>
+                    {expanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                </span>
+                <span className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-semibold" style={{ color: "var(--neon-cyan)" }}>{ticket.issue_key}</span>
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">
+                    {multiple && `${t("rej.last")} `}{format(parseISO(shownDate), "dd/MM/yyyy", { locale: dateLocale })}
+                </span>
+                <span className="text-sm">{ticket.summary}
+                    <span className="block text-[11px] text-muted-foreground mt-0.5">
+                        <span className="font-semibold" style={{ color: accent }}>{countLabel}</span>
+                        {multiple ? ` · ${t("rej.multiple")}` : ` · ${rej.from_status} → ${rej.status}`}
                     </span>
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap w-36">
-                    <span
-                        className="inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold"
-                        style={{ background: "rgba(249,115,22,0.08)", color: "#f97316", border: "1px solid rgba(249,115,22,0.2)" }}
-                    >
-                        {isMultiple ? t("quality.multiple") : ticket.rejections[0].status}
-                    </span>
-                </td>
-                <td className="px-4 py-3 whitespace-nowrap w-36">
-                    <span
-                        className="inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold"
-                        style={{ background: "rgba(255,255,255,0.04)", color: "var(--muted-foreground)", border: "1px solid rgba(255,255,255,0.08)" }}
-                    >
-                        {ticket.current_status}
-                    </span>
-                </td>
-            </tr>
-            {isExpanded && (
-                <tr style={{ background: "rgba(0,212,255,0.02)", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                    <td></td>
-                    <td colSpan={6} className="px-4 py-4">
-                        <div className="flex flex-col space-y-6">
-                            {ticket.rejections.map((rej, index) => {
-                                const dStr = format(
-                                    parseISO(rej.transition_date),
-                                    locale === "fr" ? "dd MMM yyyy 'à' HH:mm" : "MMM dd, yyyy HH:mm",
-                                    { locale: dateFnsLocale }
-                                );
-                                const comments = commentsByDate[rej.transition_date];
-
-                                return (
-                                    <div key={index} className="flex flex-col space-y-3">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <h4 className="text-sm font-semibold flex items-center gap-2">
-                                                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                                                <span style={{ color: accentColor }}>
-                                                    {t("quality.rejectedOn")} {dStr}
-                                                </span>
-                                            </h4>
-                                            <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                                (<span className="line-through opacity-60">{rej.from_status}</span>
-                                                <span className="mx-0.5">→</span>
-                                                {rej.status}
-                                                <span className="mx-1">·</span>
-                                                <span className="font-semibold text-foreground">{rej.category}</span>)
-                                            </span>
-                                        </div>
-
-                                        {isLoading ? (
-                                            <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                                {t("quality.loadingComments")}
-                                            </div>
-                                        ) : !comments ? (
-                                            null
-                                        ) : comments.length === 0 ? (
-                                            <p className="text-sm text-muted-foreground/60 italic py-2">
-                                                {t("quality.noComments")}
-                                            </p>
-                                        ) : (
-                                            <div className="space-y-3 pl-6 border-l-2" style={{ borderColor: accentBorder }}>
-                                                {comments.map((comment, idx) => (
-                                                    <div
-                                                        key={idx}
-                                                        className="bg-background/60 border rounded-lg p-3 text-sm flex flex-col gap-1.5 shadow-sm"
-                                                        style={{ borderColor: "rgba(255,255,255,0.06)" }}
-                                                    >
-                                                        <div className="flex items-center justify-between">
-                                                            <span className="font-semibold" style={{ color: accentColor }}>
-                                                                {comment.author}
-                                                            </span>
-                                                            <span className="text-xs text-muted-foreground/60">
-                                                                {format(
-                                                                    parseISO(comment.created),
-                                                                    locale === "fr" ? "dd MMM yyyy HH:mm" : "MMM dd, yyyy HH:mm",
-                                                                    { locale: dateFnsLocale }
-                                                                )}
-                                                            </span>
-                                                        </div>
-                                                        <p className="whitespace-pre-wrap text-foreground/80 text-sm leading-relaxed">
-                                                            {comment.body}
-                                                        </p>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    </td>
-                </tr>
+                </span>
+            </button>
+            {/* Outside the button: an <a> inside a <button> is invalid HTML. */}
+            {jiraSiteUrl && (
+                <a href={`${jiraSiteUrl}/browse/${ticket.issue_key}`}
+                    target="_blank" rel="noopener noreferrer"
+                    className="mr-4 shrink-0 inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md border text-muted-foreground hover:text-foreground hover:bg-white/[0.06]"
+                    style={{ borderColor: "var(--border)" }}>
+                    Jira <ExternalLink className="h-3 w-3" />
+                </a>
             )}
-        </>
+            </div>
+            {expanded && (
+                <div className="px-4 pb-4 pl-8" style={{ background: "rgba(0,212,255,0.02)" }}>
+                    {loading ? (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground py-2"><Loader2 className="h-4 w-4 animate-spin" /> …</div>
+                    ) : (
+                        catRej.map((r, i) => {
+                            const cs = comments[r.transition_date]
+                            return (
+                                <div key={i} className="mt-3">
+                                    <div className="flex items-center gap-2 text-sm font-semibold">
+                                        <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                                        <span style={{ color: accent }}>{format(parseISO(r.transition_date), "dd MMM yyyy HH:mm", { locale: dateLocale })}</span>
+                                        <span className="text-xs text-muted-foreground font-normal">({r.from_status} → {r.status})</span>
+                                    </div>
+                                    {cs && cs.length > 0 && (
+                                        <div className="space-y-2 pl-6 border-l-2 mt-2" style={{ borderColor: `${accent}55` }}>
+                                            {cs.map((c, idx) => (
+                                                <div key={idx} className="bg-background/60 border rounded-lg p-3 text-sm" style={{ borderColor: "var(--border)" }}>
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="font-semibold" style={{ color: accent }}>{c.author}</span>
+                                                        <span className="text-xs text-muted-foreground/60">{format(parseISO(c.created), "dd MMM yyyy HH:mm", { locale: dateLocale })}</span>
+                                                    </div>
+                                                    <p className="whitespace-pre-wrap text-foreground/80 mt-1">{c.body}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        })
+                    )}
+                </div>
+            )}
+        </div>
     )
 }

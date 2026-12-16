@@ -1,469 +1,292 @@
 "use server"
 
-import { isWeekend, eachDayOfInterval, getISOWeek, getYear, format } from "date-fns"
-import type { KanbanTicket, StatusTransition, BackflowKPIs, BrandRejectionStats, GroupedRejectedTicket } from "../../types/kanban"
+import { eachMonthOfInterval, format, endOfMonth } from "date-fns"
+import type { KanbanTicket, StatusTransition, BackflowKPIs } from "../../types/kanban"
 import { getDataSource } from "../data-source"
-import { isDoneStatus, statusRank } from "../flow/statuses"
-import { workingDaysBetween } from "../flow/metrics"
+import { resolvePeriod, type ResolvedPeriod } from "../period"
+import { bucketsOfSprints, calendarBuckets, type SprintInfo, type SprintBucket } from "../sprints"
+import {
+  calcLeadTime, calcCycleTime, calcSprintMetrics, calcEpicsCumulative,
+  calcBugsCreated, calcAvgBugResolution, calcBugsOpenClosed, calcBackflow,
+  calcLeadTimeInStatus, calcDurationSeries, groupTransitions, firstDoneDate,
+  type EpicBucket, type BugFlowPoint, type TimeStatusRow, type TrendPoint,
+} from "../kpi"
+import { teamCode } from "../teams"
+import { isTerminalDone, REJECTION_CATEGORIES, type RejectionCategory } from "../status-map"
 
-export async function fetchTicketsByPeriod(startDate: string, endDate: string): Promise<KanbanTicket[]> {
-  return getDataSource().getTicketsByPeriod(startDate, endDate)
+// ── shared helpers ─────────────────────────────────────────────────────────────
+// Freshness is not returned here: the snapshot time is the same for every KPI, so
+// the sidebar reads getFetchedAt() once in the app layout (see FreshnessBadge).
+async function snapshot() {
+  const ds = getDataSource()
+  const [tickets, transitions, sprints, teams, dataSince] = await Promise.all([
+    ds.getTickets(), ds.getTransitions(), ds.getSprints(), ds.getTeams(), ds.getDataSince(),
+  ])
+  return { tickets, transitions, sprints, teams, dataSince }
 }
 
-export async function calculateVelocityDeltas(tickets: KanbanTicket[]) {
-  const doneTickets = tickets.filter((t) => isDoneStatus(t.status))
+/**
+ * Whether a previous period can be compared against at all.
+ *
+ * "Not empty" is not the test: the JQL loads `created >= dataSince OR resolved
+ * >= dataSince`, so a window before dataSince still catches the stragglers that
+ * were created back then and resolved later. A handful of completed
+ * stragglers against a thousand in the current window is enough to pass a length
+ * check, nowhere near enough to be a trend.
+ * The window must be *fully* covered by the data.
+ */
+function pastIsComparable(past: { from: string; to: string }, dataSince: string): boolean {
+  return past.from >= dataSince
+}
 
-  return doneTickets.map((ticket) => {
-    const deltaJh = ticket.dev_mandays - ticket.dev_estimation
-    const deltaPct = ticket.dev_estimation > 0 ? (deltaJh / ticket.dev_estimation) * 100 : 0
-    return { ...ticket, delta_jh: deltaJh, delta_pct: deltaPct }
+function sprintsInWindow(sprints: SprintInfo[], from: string, to: string): SprintInfo[] {
+  const a = new Date(from).getTime()
+  const b = new Date(to).getTime() + 86_400_000
+  return sprints.filter((s) => {
+    const start = new Date(s.startDate || 0).getTime()
+    const end = new Date(s.completeDate || s.endDate || 0).getTime()
+    return start <= b && end >= a
   })
 }
 
-export async function calculateBudgetProrata(billedDays: number, startDateStr: string, endDateStr: string) {
-  const { parseISO } = await import("date-fns")
-  const startDate = parseISO(startDateStr)
-  const endDate = parseISO(endDateStr)
-
-  const workingDays = workingDaysBetween(startDate, endDate)
-  if (workingDays <= 0) return []
-
-  const dailyRate = billedDays / workingDays
-  const days = eachDayOfInterval({ start: startDate, end: endDate })
-
-  const records = []
-  let cumulative = 0.0
-
-  for (const d of days) {
-    if (!isWeekend(d)) {
-      cumulative += dailyRate
-      records.push({
-        date: d.toISOString().split("T")[0],
-        expected_cumulative_budget: cumulative,
-      })
-    }
-  }
-
-  return records
+function scopeSprints(period: ResolvedPeriod, all: SprintInfo[]): SprintInfo[] {
+  if (period.usesSprintLogic) return all.filter((s) => period.sprintIds.includes(s.id))
+  return sprintsInWindow(all, period.from, period.to)
 }
 
-export async function calculateTimeSpentPerStatus(
-  tickets: KanbanTicket[],
-  transitions: StatusTransition[],
-  fromStr?: string,
-  toStr?: string
-) {
-  // Target statuses with display names (post-rename)
-  const targetStatuses = [
-    { key: "review",           display: "Review" },
-    { key: "it testing",       display: "IT Testing" },
-    { key: "qa testing",       display: "QA Testing" },
-    { key: "business testing", display: "Business Testing" },
-    { key: "ready for release",display: "Ready For Release" },
-    { key: "done",             display: "Done" },
-  ]
-
-  const records: { issueKey: string; brand: string; status: string; days: number }[] = []
-
-  let doneTickets = tickets.filter((t) => isDoneStatus(t.status))
-
-  if (fromStr) {
-    const fromDate = new Date(fromStr).getTime()
-    doneTickets = doneTickets.filter(
-      (t) => t.resolution_date && new Date(t.resolution_date).getTime() >= fromDate
-    )
-  }
-  if (toStr) {
-    const toDate = new Date(toStr).getTime() + 86400000
-    doneTickets = doneTickets.filter(
-      (t) => t.resolution_date && new Date(t.resolution_date).getTime() <= toDate
-    )
-  }
-
-  const doneKeys = new Set(doneTickets.map((t) => t.issue_key))
-  const filteredTransitions = transitions.filter((t) => doneKeys.has(t.issue_key))
-
-  const grouped = filteredTransitions.reduce(
-    (acc, t) => {
-      if (!acc[t.issue_key]) acc[t.issue_key] = []
-      acc[t.issue_key].push(t)
-      return acc
-    },
-    {} as Record<string, StatusTransition[]>
-  )
-
-  for (const [issueKey, group] of Object.entries(grouped)) {
-    group.sort((a, b) => new Date(a.transition_date).getTime() - new Date(b.transition_date).getTime())
-
-    const brand = doneTickets.find((t) => t.issue_key === issueKey)?.brand || "Unknown"
-
-    // Compute per-status time: time spent exclusively in each status
-    for (const { key, display } of targetStatuses) {
-      // Find all times the ticket entered this status
-      const entryTransitions = group.filter(
-        (t) => t.to_status?.toLowerCase() === key
-      )
-
-      if (entryTransitions.length === 0) continue
-
-      let totalDays = 0
-      let count = 0
-
-      for (const entry of entryTransitions) {
-        const entryTime = new Date(entry.transition_date).getTime()
-
-        // Find the next transition that leaves this status (from_status === key)
-        const exit = group.find(
-          (t) =>
-            t.from_status?.toLowerCase() === key &&
-            new Date(t.transition_date).getTime() > entryTime
-        )
-
-        if (exit) {
-          const exitTime = new Date(exit.transition_date)
-          const entryDate = new Date(entry.transition_date)
-          const days = workingDaysBetween(entryDate, exitTime)
-          totalDays += days
-          count++
-        }
-      }
-
-      if (count > 0) {
-        records.push({
-          issueKey,
-          brand,
-          status: display,
-          days: totalDays / count,
-        })
-      }
-    }
-  }
-
-  return records
+function pastWindow(from: string, to: string): { from: string; to: string } {
+  const f = new Date(from).getTime()
+  const t = new Date(to).getTime()
+  const dur = t - f
+  const pastTo = new Date(f - 86_400_000)
+  const pastFrom = new Date(f - 86_400_000 - dur)
+  return { from: format(pastFrom, "yyyy-MM-dd"), to: format(pastTo, "yyyy-MM-dd") }
 }
 
-export async function calculateBackflow(
-  tickets: KanbanTicket[],
-  transitions: StatusTransition[]
-): Promise<BackflowKPIs> {
-  const rejections = { Dev: 0, QA: 0, Business: 0 }
-  const brandStats: Record<string, BrandRejectionStats> = {}
-  const rejectionsDetail: BackflowKPIs["rejections_detail_by_brand"] = {}
-
-  const targetTickets = tickets.filter((t) => isDoneStatus(t.status))
-
-  const keys = new Set(targetTickets.map((t) => t.issue_key))
-  const filteredTransitions = transitions.filter((t) => keys.has(t.issue_key))
-
-  const grouped = filteredTransitions.reduce(
-    (acc, t) => {
-      if (!acc[t.issue_key]) acc[t.issue_key] = []
-      acc[t.issue_key].push(t)
-      return acc
-    },
-    {} as Record<string, StatusTransition[]>
-  )
-
-  let ticketsWithRejectionCount = 0
-
-  for (const [issueKey, group] of Object.entries(grouped)) {
-    group.sort((a, b) => new Date(a.transition_date).getTime() - new Date(b.transition_date).getTime())
-
-    const ticket = targetTickets.find((t) => t.issue_key === issueKey)
-    const brand = ticket?.brand || "Unknown"
-    const points = ticket?.dev_estimation || 0
-    const mandays = ticket?.dev_mandays || 0
-
-    if (!brandStats[brand]) {
-      brandStats[brand] = {
-        total_tickets: 0, rejected_tickets: 0,
-        total_points: 0, rejected_points: 0,
-        total_mandays: 0, rejected_mandays: 0,
-      }
-    }
-    if (!rejectionsDetail[brand]) rejectionsDetail[brand] = []
-
-    brandStats[brand].total_tickets += 1
-    brandStats[brand].total_points += points
-    brandStats[brand].total_mandays += mandays
-
-    const ticketRejections: {
-      status: string
-      from_status: string
-      transition_date: string
-      category: "Dev" | "QA" | "Business"
-    }[] = []
-
-    let ticketHasRejection = false
-
-    for (const row of group) {
-      const f = row.from_status?.toLowerCase() || ""
-      const t = row.to_status?.toLowerCase() || ""
-
-      if (["ready for release", "canceled"].includes(f)) continue
-      if (f === t) continue
-
-      const fIndex = statusRank(f)
-      const tIndex = statusRank(t)
-
-      let category: "Dev" | "QA" | "Business" | null = null
-
-      if (fIndex !== -1 && tIndex !== -1 && tIndex < fIndex && fIndex >= 2) {
-        ticketHasRejection = true
-        if (fIndex <= 3) { rejections.Dev += 1; category = "Dev" }
-        else if (fIndex === 4) { rejections.QA += 1; category = "QA" }
-        else { rejections.Business += 1; category = "Business" }
-      }
-
-      if (category && ticket) {
-        ticketRejections.push({
-          status: row.to_status,
-          from_status: row.from_status || "Unknown",
-          transition_date: row.transition_date,
-          category,
-        })
-      }
-    }
-
-    if (ticketHasRejection) {
-      ticketsWithRejectionCount += 1
-      brandStats[brand].rejected_tickets += 1
-      brandStats[brand].rejected_points += points
-      brandStats[brand].rejected_mandays += mandays
-    }
-
-    if (ticketRejections.length > 0 && ticket) {
-      rejectionsDetail[brand].push({
-        issue_key: ticket.issue_key,
-        summary: ticket.summary,
-        current_status: ticket.status,
-        rejections: ticketRejections,
-      })
-    }
-  }
-
-  const totalTickets = targetTickets.length
-  let firstTimeRight =
-    totalTickets > 0 ? ((totalTickets - ticketsWithRejectionCount) / totalTickets) * 100 : 100.0
-  if (firstTimeRight < 0) firstTimeRight = 0
-
-  return {
-    first_time_right_pct: firstTimeRight,
-    rejections_by_category: rejections,
-    rejections_detail_by_brand: rejectionsDetail,
-    brands: brandStats,
-    total_tickets: totalTickets,
-    tickets_with_rejection: ticketsWithRejectionCount,
-  }
+/**
+ * Buckets for the bugs open/closed chart: the canonical fortnights the scope's
+ * sprints touch (same axis as the epics chart), else one per month.
+ *
+ * Not one per sprint: the boards run in parallel over the same dates with 7
+ * different naming conventions, so the axis read "Q1, Q1, Q1, Run Sprint 2" and
+ * each parallel sprint re-counted the same bug.
+ */
+function bugBuckets(scope: SprintInfo[], from: string, to: string) {
+  const buckets = bucketsOfSprints(scope)
+  if (buckets.length) return buckets
+  // Date mode (custom picker): the year is part of the label — "Jan" alone renders
+  // identically for two different years.
+  return eachMonthOfInterval({ start: new Date(from), end: new Date(to) }).map((m) => ({
+    label: format(m, "MM/yyyy"),
+    from: format(m, "yyyy-MM-dd"),
+    to: format(endOfMonth(m), "yyyy-MM-dd"),
+  }))
 }
 
-export async function calculatePeriodRejections(
-  allTickets: KanbanTicket[],
-  periodTransitions: StatusTransition[]
-) {
-  const rejections = { Dev: 0, QA: 0, Business: 0 }
-  const rejectionsDetail: Record<string, GroupedRejectedTicket[]> = {}
-
-  const grouped = periodTransitions.reduce(
-    (acc, t) => {
-      if (!acc[t.issue_key]) acc[t.issue_key] = []
-      acc[t.issue_key].push(t)
-      return acc
-    },
-    {} as Record<string, StatusTransition[]>
-  )
-
-  for (const [issueKey, group] of Object.entries(grouped)) {
-    group.sort((a, b) => new Date(a.transition_date).getTime() - new Date(b.transition_date).getTime())
-
-    const ticket = allTickets.find((t) => t.issue_key === issueKey)
-    const brand = ticket?.brand || "Unknown"
-
-    if (!rejectionsDetail[brand]) rejectionsDetail[brand] = []
-
-    const ticketRejections: {
-      status: string
-      from_status: string
-      transition_date: string
-      category: "Dev" | "QA" | "Business"
-    }[] = []
-
-    for (const row of group) {
-      const f = row.from_status?.toLowerCase() || ""
-      const t = row.to_status?.toLowerCase() || ""
-
-      if (["ready for release", "canceled"].includes(f)) continue
-      if (f === t) continue
-
-      const fIndex = statusRank(f)
-      const tIndex = statusRank(t)
-
-      let category: "Dev" | "QA" | "Business" | null = null
-
-      if (fIndex !== -1 && tIndex !== -1 && tIndex < fIndex && fIndex >= 2) {
-        if (fIndex <= 3) { rejections.Dev += 1; category = "Dev" }
-        else if (fIndex === 4) { rejections.QA += 1; category = "QA" }
-        else { rejections.Business += 1; category = "Business" }
-      }
-
-      if (category && ticket) {
-        ticketRejections.push({
-          status: row.to_status,
-          from_status: row.from_status || "Unknown",
-          transition_date: row.transition_date,
-          category,
-        })
-      }
-    }
-
-    if (ticketRejections.length > 0 && ticket) {
-      rejectionsDetail[brand].push({
-        issue_key: ticket.issue_key,
-        summary: ticket.summary,
-        current_status: ticket.status,
-        rejections: ticketRejections,
-      })
-    }
+/**
+ * Buckets for the lead/cycle/epic TREND charts. Owner decision 22/07: a point per
+ * sprint (≤ 1 quarter) or per month (> 1 quarter). "> 1 quarter" = a window wider
+ * than ~92 days (Q4). Fortnights follow the axis toggle (sprint vs calendar).
+ */
+const QUARTER_DAYS = 92
+function periodSpanDays(from: string, to: string): number {
+  return (new Date(to).getTime() - new Date(from).getTime()) / 86_400_000
+}
+function trendBuckets(period: ResolvedPeriod, scope: SprintInfo[], axis?: string): SprintBucket[] {
+  if (periodSpanDays(period.from, period.to) > QUARTER_DAYS) {
+    return eachMonthOfInterval({ start: new Date(period.from), end: new Date(period.to) }).map((m) => ({
+      label: format(m, "MM/yyyy"), from: format(m, "yyyy-MM-dd"), to: format(endOfMonth(m), "yyyy-MM-dd"),
+    }))
   }
-
-  return {
-    rejections_by_category: rejections,
-    rejections_detail_by_brand: rejectionsDetail as BackflowKPIs["rejections_detail_by_brand"],
-  }
+  return axis === "sprint" ? bucketsOfSprints(scope) : calendarBuckets(period.from, period.to)
 }
 
-export type RejectionComment = {
-  author: string
-  created: string
-  body: string
-}
-
-export async function getRejectionComments(
-  issueKey: string,
-  transitionDateStr: string
-): Promise<RejectionComment[]> {
-  return getDataSource().getRejectionComments(issueKey, transitionDateStr)
-}
-
-export async function fetchAllTransitions(): Promise<StatusTransition[]> {
-  return getDataSource().getTransitions()
-}
-
-export async function fetchAllTickets(): Promise<KanbanTicket[]> {
-  return getDataSource().getTickets()
-}
-
-export interface VelocityData {
-  period: string
-  [key: string]: number | string
-}
-
-export async function calculatePlannedVsActualData(
-  tickets: KanbanTicket[],
-  fromStr?: string,
-  toStr?: string,
-  grouping: "week" | "month" | "all" = "all"
-): Promise<VelocityData[]> {
-  let doneTickets = tickets.filter((t) => isDoneStatus(t.status))
-
-  doneTickets = doneTickets.filter((t) => t.dev_mandays > 0)
-
-  const fromDate = fromStr ? new Date(fromStr).getTime() : null
-  const toDate = toStr ? new Date(toStr).getTime() + 86400000 : null
-
-  if (fromDate) {
-    doneTickets = doneTickets.filter(
-      (t) => t.resolution_date && new Date(t.resolution_date).getTime() >= fromDate
-    )
-  }
-  if (toDate) {
-    doneTickets = doneTickets.filter(
-      (t) => t.resolution_date && new Date(t.resolution_date).getTime() <= toDate
-    )
-  }
-
-  const brands = [...new Set(tickets.map((t) => t.brand))].sort()
-  const emptyPeriod = () => {
-    const seed: Record<string, number> = {}
-    for (const brand of brands) {
-      seed[`${brand}_planned`] = 0
-      seed[`${brand}_actual`] = 0
-    }
-    return seed
-  }
-
-  // Pre-seed all periods in the date range so every brand always has a value
-  const groupedData: Record<string, VelocityData> = {}
-
-  if (grouping === "week" && fromDate && toDate) {
-    // Generate all ISO weeks between fromDate and toDate
-    let cursor = new Date(fromDate)
-    while (cursor.getTime() <= toDate) {
-      const week = getISOWeek(cursor)
-      const year = getYear(cursor)
-      const key = `W${week.toString().padStart(2, "0")} ${year} `
-      if (!groupedData[key]) groupedData[key] = { period: key, ...emptyPeriod() }
-      cursor = new Date(cursor.getTime() + 7 * 24 * 60 * 60 * 1000)
-    }
-  } else if (grouping === "month" && fromDate && toDate) {
-    // Generate all months between fromDate and toDate
-    const start = new Date(fromDate)
-    const end = new Date(toDate)
-    let cursor = new Date(start.getFullYear(), start.getMonth(), 1)
-    while (cursor.getTime() <= end.getTime()) {
-      const key = format(cursor, "MMM yyyy")
-      if (!groupedData[key]) groupedData[key] = { period: key, ...emptyPeriod() }
-      cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
-    }
-  }
-
-  for (const ticket of doneTickets) {
-    if (!ticket.resolution_date) continue
-    const resDate = new Date(ticket.resolution_date)
-
-    let periodKey = "Période Globale"
-
-    if (grouping === "week") {
-      const week = getISOWeek(resDate)
-      const year = getYear(resDate)
-      periodKey = `W${week.toString().padStart(2, "0")} ${year} `
-    } else if (grouping === "month") {
-      periodKey = format(resDate, "MMM yyyy")
-    }
-
-    if (!groupedData[periodKey]) {
-      groupedData[periodKey] = { period: periodKey, ...emptyPeriod() }
-    }
-
-    const brand = ticket.brand
-    groupedData[periodKey][`${brand}_planned`] = (Number(groupedData[periodKey][`${brand}_planned`]) || 0) + (ticket.dev_estimation || 0)
-    groupedData[periodKey][`${brand}_actual`] = (Number(groupedData[periodKey][`${brand}_actual`]) || 0) + (ticket.dev_mandays || 0)
-  }
-
-  const result = Object.values(groupedData)
-
-  if (grouping !== "all") {
-    result.sort((a, b) => {
-      if (grouping === "week") {
-        const mA = a.period.match(/W(\d+) (\d+)/)
-        const mB = b.period.match(/W(\d+) (\d+)/)
-        if (!mA || !mB) return 0
-        if (mA[2] !== mB[2]) return Number(mA[2]) - Number(mB[2])
-        return Number(mA[1]) - Number(mB[1])
-      } else if (grouping === "month") {
-        return new Date(a.period).getTime() - new Date(b.period).getTime()
-      }
-      return 0
-    })
-  }
-
-  return result.map((item) => {
-    const p: VelocityData = { period: item.period }
-    for (const [key, value] of Object.entries(item)) {
-      if (key !== "period" && typeof value === "number") {
-        p[key] = Number(value.toFixed(1))
-      }
-    }
-    return p
+function completedInWindow(
+  tickets: KanbanTicket[], transitions: StatusTransition[], from: string, to: string
+): KanbanTicket[] {
+  const byKey = groupTransitions(transitions)
+  const a = new Date(from).getTime()
+  const b = new Date(to).getTime() + 86_400_000 - 1
+  return tickets.filter((t) => {
+    if (t.status_category !== "done") return false
+    const done = firstDoneDate(byKey.get(t.issue_key) ?? []) ?? t.resolution_date
+    if (!done) return false
+    const ms = new Date(done).getTime()
+    return ms >= a && ms <= b
   })
+}
+
+// ── Flow ────────────────────────────────────────────────────────────────────
+export interface FlowData {
+  period: ResolvedPeriod
+  /**
+   * `*Past` is `null` when the previous window falls outside the loaded data
+   * (see pastIsComparable) — which is not the same as a real 0. calcLeadTime()
+   * answers 0 for a thin cohort, and the card used to render that as a genuine
+   * "+46.8 vs prev. period".
+   */
+  cards: {
+    leadTime: number; leadTimePast: number | null
+    cycleTime: number; cycleTimePast: number | null
+    velocity: number; velocityPast: number | null
+    spillover: number; spilloverPast: number | null
+    epicsDone: number; epicsDonePast: number | null
+  }
+  /** Per-stage median time, Backlog → Lead time, 11 stages, STORIES only (owner ask 22/07). */
+  timeStatus: TimeStatusRow[]
+  /** Lead-time trend (median per bucket, per team + Médiane) — Stories. */
+  leadSeries: TrendPoint[]
+  /** Cycle-time trend (median per bucket, per team + Médiane) — Stories. */
+  cycleSeries: TrendPoint[]
+  /** Epic lead-time trend — only when the period spans more than ~1 quarter, else null. */
+  epicLeadSeries: TrendPoint[] | null
+  epicsCumulative: EpicBucket[]
+}
+
+// Same rule as the cumulative chart: an epic counts only if it reached terminal
+// Done, attributed by firstDoneDate (not the migration-restamped resolution_date),
+// so the card and the chart never disagree on which epics are "done".
+function countEpicsDone(epics: KanbanTicket[], transitions: StatusTransition[], from: string, to: string): number {
+  const byKey = groupTransitions(transitions)
+  const a = new Date(from).getTime()
+  const b = new Date(to).getTime() + 86_400_000 - 1
+  return epics.filter((e) => {
+    if (!isTerminalDone(e.status)) return false
+    const done = firstDoneDate(byKey.get(e.issue_key) ?? []) ?? e.resolution_date
+    if (!done) return false
+    const ms = new Date(done).getTime()
+    return ms >= a && ms <= b
+  }).length
+}
+
+export async function getFlowData(
+  params: { period?: string; from?: string; to?: string; axis?: string }
+): Promise<FlowData> {
+  const { tickets, transitions, sprints, teams, dataSince } = await snapshot()
+  const reg = new Map(sprints.map((s) => [s.id, s]))
+  const period = resolvePeriod(params, reg)
+  const scope = scopeSprints(period, sprints)
+  const epics = tickets.filter((t) => t.is_epic)
+  const stories = tickets.filter((t) => t.issue_type.toLowerCase() === "story")
+  // Date is the default axis (owner decision 22/07): plain calendar fortnights
+  // (dd/MM labels). Sprint fortnights are the opt-in (?axis=sprint).
+  const epicBuckets = params.axis === "sprint"
+    ? bucketsOfSprints(scope)
+    : calendarBuckets(period.from, period.to)
+  const trend = trendBuckets(period, scope, params.axis)
+  const overOneQuarter = periodSpanDays(period.from, period.to) > QUARTER_DAYS
+
+  // Calendar-aligned comparison for quarter/year presets (period.prev), else the
+  // equal-duration slice. Fixes "Trimestre précédent" (Q2) having no vs-Q1 frame.
+  const past = period.prev ?? pastWindow(period.from, period.to)
+  const pastScope = sprintsInWindow(sprints, past.from, past.to)
+
+  const cur = calcSprintMetrics(tickets, scope)
+  const prev = calcSprintMetrics(tickets, pastScope)
+
+  // Velocity and spillover additionally need sprints to have run back then: a
+  // sprint that shipped 0 SP is a real 0, an absent sprint is not.
+  const comparable = pastIsComparable(past, dataSince)
+  const hasPastSprints = comparable && pastScope.length > 0
+
+  return {
+    period,
+    cards: {
+      leadTime: round(calcLeadTime(tickets, transitions, period.from, period.to)),
+      leadTimePast: comparable ? round(calcLeadTime(tickets, transitions, past.from, past.to)) : null,
+      cycleTime: round(calcCycleTime(tickets, transitions, period.from, period.to)),
+      cycleTimePast: comparable ? round(calcCycleTime(tickets, transitions, past.from, past.to)) : null,
+      velocity: round(cur.velocity),
+      velocityPast: hasPastSprints ? round(prev.velocity) : null,
+      spillover: round(cur.spillover),
+      spilloverPast: hasPastSprints ? round(prev.spillover) : null,
+      epicsDone: countEpicsDone(epics, transitions, period.from, period.to),
+      epicsDonePast: comparable ? countEpicsDone(epics, transitions, past.from, past.to) : null,
+    },
+    timeStatus: calcLeadTimeInStatus(stories, transitions, teams, period.from, period.to),
+    leadSeries: calcDurationSeries(stories, transitions, trend, teams, "lead"),
+    cycleSeries: calcDurationSeries(stories, transitions, trend, teams, "cycle"),
+    epicLeadSeries: overOneQuarter ? calcDurationSeries(epics, transitions, trend, teams, "lead") : null,
+    epicsCumulative: calcEpicsCumulative(epics, transitions, epicBuckets, teams),
+  }
+}
+
+// ── Quality ───────────────────────────────────────────────────────────────────
+export interface QualityData {
+  period: ResolvedPeriod
+  /** `*Past` is null when the previous window is not covered by the data — see FlowData. */
+  cards: {
+    ftrVolume: number; ftrVolumePast: number | null
+    ftrPoints: number; ftrPointsPast: number | null
+    bugsCreated: number; bugsCreatedPast: number | null
+    bugResolution: number; bugResolutionPast: number | null
+  }
+  teamRejections: ({ team: string; code: string } & Record<RejectionCategory, number>)[]
+  reasons: { name: RejectionCategory; value: number }[]
+  /** Bug-only open/closed flow (issue_type Bug, Defects excluded — they get their own series). */
+  bugs: BugFlowPoint[]
+  /** Defect-only open/closed flow, same chart shape as `bugs`. */
+  defects: BugFlowPoint[]
+  rejectionsDetailByTeam: BackflowKPIs["rejections_detail_by_team"]
+}
+
+export async function getQualityData(
+  params: { period?: string; from?: string; to?: string; axis?: string }
+): Promise<QualityData> {
+  const { tickets, transitions, sprints, dataSince } = await snapshot()
+  const reg = new Map(sprints.map((s) => [s.id, s]))
+  const period = resolvePeriod(params, reg)
+  const scope = scopeSprints(period, sprints)
+  const past = period.prev ?? pastWindow(period.from, period.to)
+
+  const bugChartBuckets = params.axis === "sprint"
+    ? bugBuckets(scope, period.from, period.to)
+    : calendarBuckets(period.from, period.to)
+
+  const cohort = completedInWindow(tickets, transitions, period.from, period.to)
+  const k = calcBackflow(cohort, transitions)
+  const pastK = calcBackflow(completedInWindow(tickets, transitions, past.from, past.to), transitions)
+
+  const comparable = pastIsComparable(past, dataSince)
+
+  const teamRejections = Object.entries(k.teams)
+    .map(([team, s]) => ({ team, code: teamCode(team), ...s.rejections_by_category }))
+    .filter((r) => REJECTION_CATEGORIES.some((c) => r[c] > 0))
+
+  const reasons = REJECTION_CATEGORIES
+    .map((name) => ({ name, value: k.rejections_by_category[name] }))
+    .filter((r) => r.value > 0)
+
+  return {
+    period,
+    cards: {
+      ftrVolume: round(k.first_time_right_pct),
+      ftrVolumePast: comparable ? round(pastK.first_time_right_pct) : null,
+      ftrPoints: round(k.first_time_right_points_pct),
+      ftrPointsPast: comparable ? round(pastK.first_time_right_points_pct) : null,
+      bugsCreated: calcBugsCreated(tickets, period.from, period.to),
+      bugsCreatedPast: comparable ? calcBugsCreated(tickets, past.from, past.to) : null,
+      bugResolution: round(calcAvgBugResolution(tickets, period.from, period.to)),
+      bugResolutionPast: comparable ? round(calcAvgBugResolution(tickets, past.from, past.to)) : null,
+    },
+    teamRejections,
+    reasons,
+    // Same axis toggle as the epics chart: calendar fortnights on ?axis=date.
+    bugs: calcBugsOpenClosed(tickets, bugChartBuckets, (t) => t.is_bug && !t.is_defect),
+    defects: calcBugsOpenClosed(tickets, bugChartBuckets, (t) => t.is_defect),
+    rejectionsDetailByTeam: k.rejections_detail_by_team,
+  }
+}
+
+export type RejectionComment = { author: string; created: string; body: string }
+export async function getRejectionComments(issueKey: string, transitionDateStr: string): Promise<RejectionComment[]> {
+  // Only tickets of the scoped snapshot: a server action is a public POST
+  // endpoint, so it must not relay arbitrary issue keys to the Jira API.
+  const source = getDataSource()
+  if (!(await source.getTickets()).some((t) => t.issue_key === issueKey)) return []
+  return source.getRejectionComments(issueKey, transitionDateStr)
+}
+
+function round(n: number): number {
+  return Number(n.toFixed(1))
 }

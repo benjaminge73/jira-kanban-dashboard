@@ -1,11 +1,13 @@
 "use client"
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
+import { useLanguage } from "@/lib/i18n/context"
 
 export function BudgetForecastToggle({ currentForecast }: { currentForecast: boolean }) {
     const router = useRouter()
     const pathname = usePathname()
     const searchParams = useSearchParams()
+    const { t } = useLanguage()
 
     function handleToggle() {
         const params = new URLSearchParams(searchParams.toString())
@@ -38,7 +40,7 @@ export function BudgetForecastToggle({ currentForecast }: { currentForecast: boo
                 />
             </button>
             <span className={`text-xs font-medium transition-colors ${currentForecast ? "text-foreground" : "text-muted-foreground"}`}>
-                Voir prévisionnel futur
+                {t("budget.showForecast")}
             </span>
         </div>
     )

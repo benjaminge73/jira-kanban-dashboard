@@ -24,21 +24,19 @@ export function PageHeader({ titleKey, subtitleKey, className = "" }: PageHeader
 interface SectionHeaderProps {
     titleKey: TranslationKey
     subtitleKey?: TranslationKey
-    badge?: React.ReactNode
     className?: string
 }
 
-export function SectionHeader({ titleKey, subtitleKey, badge, className = "" }: SectionHeaderProps) {
+export function SectionHeader({ titleKey, subtitleKey, className = "" }: SectionHeaderProps) {
     const { t } = useLanguage()
     return (
-        <div className={`flex w-full justify-between items-start ${className}`}>
+        <div className={className}>
             <div>
                 <h3 className="text-xl font-bold">{t(titleKey)}</h3>
                 {subtitleKey && (
                     <p className="text-sm text-muted-foreground mt-1">{t(subtitleKey)}</p>
                 )}
             </div>
-            {badge}
         </div>
     )
 }

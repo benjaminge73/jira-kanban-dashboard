@@ -19,7 +19,7 @@ function monthBounds(key: string): { start: string; end: string } {
 }
 
 export function deriveMonthlyFromWeekly(weekly: BilledDayEntry[]): BilledDayEntry[] {
-  // billed days per brand per month
+  // billed days per team per month
   const totals = new Map<string, number>()
 
   for (const entry of weekly) {
@@ -27,7 +27,7 @@ export function deriveMonthlyFromWeekly(weekly: BilledDayEntry[]): BilledDayEntr
     const endMonth = monthKey(entry.end_date)
 
     if (startMonth === endMonth) {
-      const key = `${entry.brand}|${startMonth}`
+      const key = `${entry.team}|${startMonth}`
       totals.set(key, (totals.get(key) || 0) + entry.billed_days)
       continue
     }
@@ -40,8 +40,8 @@ export function deriveMonthlyFromWeekly(weekly: BilledDayEntry[]): BilledDayEntr
     const wdTotal = wdFirst + wdSecond
 
     const firstShare = wdTotal > 0 ? entry.billed_days * (wdFirst / wdTotal) : entry.billed_days
-    const keyFirst = `${entry.brand}|${startMonth}`
-    const keySecond = `${entry.brand}|${endMonth}`
+    const keyFirst = `${entry.team}|${startMonth}`
+    const keySecond = `${entry.team}|${endMonth}`
     totals.set(keyFirst, (totals.get(keyFirst) || 0) + firstShare)
     totals.set(keySecond, (totals.get(keySecond) || 0) + (entry.billed_days - firstShare))
   }
@@ -49,14 +49,14 @@ export function deriveMonthlyFromWeekly(weekly: BilledDayEntry[]): BilledDayEntr
   const result: BilledDayEntry[] = []
   let syntheticId = -1
   for (const [key, billed] of totals) {
-    const [brand, month] = key.split("|")
+    const [team, month] = key.split("|")
     const bounds = monthBounds(month)
     const parsed = parseISO(bounds.start)
     result.push({
       id: syntheticId--,
       period_type: "month",
       period_label: format(parsed, "MMM yyyy"),
-      brand,
+      team,
       billed_days: Number(billed.toFixed(1)),
       year: parsed.getFullYear(),
       week_number: null,
@@ -66,6 +66,6 @@ export function deriveMonthlyFromWeekly(weekly: BilledDayEntry[]): BilledDayEntr
     })
   }
 
-  result.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.brand.localeCompare(b.brand))
+  result.sort((a, b) => a.start_date.localeCompare(b.start_date) || a.team.localeCompare(b.team))
   return result
 }

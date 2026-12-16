@@ -120,19 +120,5 @@
     "typescript/prefer-as-const": "error",
     "typescript/prefer-namespace-keyword": "error",
     "typescript/triple-slash-reference": "error"
-  },
-  // react/purity : Oxlint signale new Date() dans le rendu de composants, ESLint
-  // (react-hooks 7) ne signalait rien sur ce code (constat de la migration, 2026-10-24).
-  // Pages serveur force-dynamic : new Date() voulu (heure de la requete). Composants
-  // clients listes : bornes de calendrier/mois par defaut, parite avec l'ancien lint.
-  "overrides": [
-    {
-      "files": [
-        "src/app/**/page.tsx",
-        "src/components/layout/date-range-sidebar.tsx",
-        "src/components/dashboard/jh-management-client.tsx"
-      ],
-      "rules": { "react/purity": "off" }
-    }
-  ]
+  }
 }

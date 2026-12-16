@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 
-// Demo mode — no login required, redirect straight to dashboard.
+// No login (public showcase): go straight to the dashboard.
 export default function RootPage() {
     redirect("/dashboard")
 }

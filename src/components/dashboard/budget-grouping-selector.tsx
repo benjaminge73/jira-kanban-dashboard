@@ -7,8 +7,8 @@ import type { TranslationKey } from "@/lib/i18n/translations"
 type BudgetGrouping = "week" | "month"
 
 const options: { value: BudgetGrouping; labelKey: TranslationKey }[] = [
-    { value: "month", labelKey: "common.month" },
-    { value: "week", labelKey: "common.week" },
+    { value: "month", labelKey: "budget.month" },
+    { value: "week", labelKey: "budget.week" },
 ]
 
 export function BudgetGroupingSelector({ currentGrouping }: { currentGrouping: BudgetGrouping }) {

@@ -1,7 +1,9 @@
 import type { KanbanTicket, StatusTransition } from "../../types/kanban"
-import type { BilledDayEntry, PlannedRate, DateRange } from "../../types/financial"
+import type { SprintInfo } from "../sprints"
+import type { BilledDayEntry, DateRange, PlannedRate } from "../../types/financial"
 
-export type AppMode = "demo" | "live"
+/** "live" = Jira, "demo" = generated data. Decided server-side from the env. */
+export type AppMode = "live" | "demo"
 
 export interface RejectionComment {
   author: string
@@ -9,32 +11,32 @@ export interface RejectionComment {
   body: string
 }
 
-export interface CalendarBounds {
-  minYear: number
-  maxYear: number
-}
-
 /**
- * Common contract for the two data backends:
- * - "demo": deterministic in-memory mock data (default, zero config)
- * - "live": Jira Cloud API for tickets/transitions/comments + local JSON store
- *           for financial data
+ * The data backend, implemented twice (see data-source/index.ts): live (Jira
+ * Cloud API, cached in the Next.js Data Cache) and demo (generated in memory).
  */
 export interface DataSource {
-  readonly mode: AppMode
   getTickets(): Promise<KanbanTicket[]>
-  getTicketsByPeriod(from: string, to: string): Promise<KanbanTicket[]>
   getTransitions(): Promise<StatusTransition[]>
-  getTransitionsByPeriod(from: string, to: string): Promise<StatusTransition[]>
-  getBilledDays(periodType: "week" | "month", dateRange?: DateRange): Promise<BilledDayEntry[]>
-  getPlannedRates(): Promise<PlannedRate[]>
+  getSprints(): Promise<SprintInfo[]>
+  /** When the cached snapshot was fetched from Jira (epoch ms). */
+  getFetchedAt(): Promise<number>
+  /**
+   * yyyy-MM-dd from which the data is complete. Anything before it is only
+   * partially loaded, so it cannot be compared against. See JiraConfig.dataSince.
+   */
+  getDataSince(): Promise<string>
   getRejectionComments(issueKey: string, transitionDate: string): Promise<RejectionComment[]>
-  /** Brands in display order, derived from the data. */
-  getBrands(): Promise<string[]>
-  /** Hex color per brand (used as chart fallbacks behind CSS variables). */
-  getBrandColors(): Promise<Record<string, string>>
-  /** Calendar limits for the date pickers; null = unrestricted. */
-  getCalendarBounds(): CalendarBounds | null
-  /** Whether actual dev man-days have a trusted source (gates the planned-vs-actual UI). */
-  hasMandaysSource(): boolean
+  /** Team names in display order, derived from the data. */
+  getTeams(): Promise<string[]>
+  /** Hex color per team (chart fallbacks behind CSS variables). */
+  getTeamColors(): Promise<Record<string, string>>
+  /**
+   * Budget page. Billed man-days of the given granularity overlapping the range.
+   * Demo only: Jira carries no financial data and there is no store, so live
+   * answers [] (and the Budget tab is hidden, /budget redirects).
+   */
+  getBilledDays(periodType: "week" | "month", range?: DateRange): Promise<BilledDayEntry[]>
+  /** Planned monthly budget per squad. Same as above: [] in live mode. */
+  getPlannedRates(): Promise<PlannedRate[]>
 }
