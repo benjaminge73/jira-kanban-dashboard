@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { addMonths, endOfYear, format, startOfQuarter } from "date-fns"
+import { getWorkingDaysInRange } from "../financial/working-days"
 import { TEAM_ORDER } from "../teams"
 import { demoDataSince } from "./generator"
 import { filterBilledDays, generateDemoFinancials } from "./financial"
@@ -47,12 +48,16 @@ describe("generateDemoFinancials", () => {
 
       it("has billed days for every squad in the current quarter and the current month", () => {
         const range = { from: iso(startOfQuarter(now)), to: today }
-        // A quarter's first days can all be weekend: look at the quarter, not today only.
+        // A quarter's first days can all be days off (Jan 1st then a weekend):
+        // nothing can be billed then, so the expectation follows the working days.
+        const hasWorkingDay = getWorkingDaysInRange(range.from, range.to) > 0
         for (const team of TEAM_ORDER) {
           const q = filterBilledDays(billed, "month", range).filter((e) => e.team === team)
-          expect(sum(q), team).toBeGreaterThan(0)
+          if (hasWorkingDay) expect(sum(q), team).toBeGreaterThan(0)
+          else expect(sum(q), team).toBe(0)
         }
         const weeks = filterBilledDays(billed, "week", range)
+        // The week straddling the quarter boundary overlaps it, so there is always one.
         expect(weeks.length).toBeGreaterThan(0)
       })
 
